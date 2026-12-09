@@ -34,15 +34,12 @@ export const TIMEFRAMES: Record<Timeframe, number> = {
   M1: 60_000,
   M5: 300_000,
   M15: 900_000,
-  M30: 1_800_000,
   H1: 3_600_000,
   H4: 14_400_000,
   D1: 86_400_000,
-  W1: 604_800_000,
-  MN1: 2_592_000_000,
 };
 
 export const LEVERAGE = 500;
 export const INITIAL_DEPOSIT = 10_000;
-export const ACCOUNT = { name: 'Student Trader', server: 'MetaQuotes-Demo', id: '50948210' };
+export const ACCOUNT = { name: 'Nelson Laurent', server: 'MetaQuotes-Demo', id: '50948210' };
 export const TICK_MS = 800;

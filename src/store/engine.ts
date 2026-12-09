@@ -1,7 +1,7 @@
 // Pure trading and market logic: no React Native imports, so it can be unit tested in Node.
 import type {
-  AccountState, AlertDirection, Candle, CloseReason, JournalEntry, Order, OrderType, PendingType,
-  Position, PriceAlert, Quotes, Side, SymbolName, SymbolTick,
+  AccountState, Candle, CloseReason, JournalEntry, Order, OrderType, PendingType,
+  Position, Quotes, Side, SymbolName, SymbolTick,
 } from '../types';
 import { INITIAL_DEPOSIT, INSTRUMENTS, ACCOUNT, TIMEFRAMES } from '../utils/instruments';
 import { accountSummary, closingPrice, marginFor, profitAt, point, round } from '../utils/math';
@@ -17,8 +17,6 @@ export const ORDER_LABELS: Record<OrderType, string> = {
   sell_limit: 'Sell Limit',
   buy_stop: 'Buy Stop',
   sell_stop: 'Sell Stop',
-  buy_stop_limit: 'Buy Stop Limit',
-  sell_stop_limit: 'Sell Stop Limit',
 };
 
 // ---------- market ----------
@@ -103,7 +101,6 @@ function notify(state: AccountState, time: number, title: string, body: string):
 export function initialAccount(now: number): AccountState {
   let state: AccountState = {
     balance: INITIAL_DEPOSIT, positions: [], orders: [], history: [], journal: [], messages: [], nextId: 1024,
-    alerts: [],
   };
   state = notify(state, now, `Welcome to ${ACCOUNT.server}`,
     `Your simulated account ${ACCOUNT.id} is ready with a virtual deposit of ${formatMoney(INITIAL_DEPOSIT)} USD. No real money is involved.`);
@@ -150,58 +147,6 @@ export interface OrderRequest {
   tp?: number;
 }
 
-export interface PriceAlertRequest {
-  symbol: SymbolName;
-  direction: AlertDirection;
-  price: number;
-}
-
-export interface PendingOrderRequest extends OrderRequest {
-  type: PendingType;
-  price: number;
-  limitPrice?: number;
-}
-
-export function createPriceAlert(
-  state: AccountState, quotes: Quotes, req: PriceAlertRequest, now: number,
-): Result {
-  if (!Number.isFinite(req.price) || req.price <= 0) return fail('Enter a valid alert price');
-  const { digits } = INSTRUMENTS[req.symbol];
-  const price = round(req.price, digits);
-  const bid = quotes[req.symbol].bid;
-  if (req.direction === 'above' && price <= bid) return fail(`Above price must be greater than ${bid.toFixed(digits)}`);
-  if (req.direction === 'below' && price >= bid) return fail(`Below price must be less than ${bid.toFixed(digits)}`);
-  const alert: PriceAlert = { id: state.nextId, symbol: req.symbol, direction: req.direction, price, createdTime: now };
-  const next = { ...state, nextId: state.nextId + 1, alerts: [...state.alerts, alert] };
-  return { ok: true, state: log(next, now, 'System', `price alert set: ${req.symbol} ${req.direction} ${price.toFixed(digits)}`) };
-}
-
-export function removePriceAlert(state: AccountState, id: number): AccountState {
-  return { ...state, alerts: state.alerts.filter((alert) => alert.id !== id) };
-}
-
-export function processPriceAlerts(state: AccountState, quotes: Quotes, now: number): AccountState {
-  const triggered = state.alerts.filter((alert) =>
-    alert.direction === 'above' ? quotes[alert.symbol].bid >= alert.price : quotes[alert.symbol].bid <= alert.price,
-  );
-  if (triggered.length === 0) return state;
-  const triggeredIds = new Set(triggered.map((alert) => alert.id));
-  let nextId = state.nextId;
-  const messages = triggered.map((alert) => ({
-    id: nextId++,
-    time: now,
-    title: `${alert.symbol} price alert`,
-    body: `${alert.symbol} moved ${alert.direction} ${alert.price.toFixed(INSTRUMENTS[alert.symbol].digits)}`,
-    read: false,
-  }));
-  return {
-    ...state,
-    alerts: state.alerts.filter((alert) => !triggeredIds.has(alert.id)),
-    messages: [...messages, ...state.messages].slice(0, MESSAGE_LIMIT),
-    nextId,
-  };
-}
-
 export function openMarket(state: AccountState, quotes: Quotes, req: OrderRequest & { side: Side }, now: number): Result {
   const quote = quotes[req.symbol];
   // Stops are checked against the price the position would close at.
@@ -211,45 +156,23 @@ export function openMarket(state: AccountState, quotes: Quotes, req: OrderReques
   return addPosition({ ...state, nextId: id + 1 }, quotes, id, req.symbol, req.side, req.lots, now, req.sl, req.tp);
 }
 
-function pendingOrderError(quotes: Quotes, req: PendingOrderRequest): string | null {
+export function placePending(
+  state: AccountState, quotes: Quotes, req: OrderRequest & { type: PendingType; price: number }, now: number,
+): Result {
   const { bid, ask } = quotes[req.symbol];
-  const stopLimit = req.type === 'buy_stop_limit' || req.type === 'sell_stop_limit';
   const valid = {
     buy_limit: req.price < ask,
     sell_limit: req.price > bid,
     buy_stop: req.price > ask,
     sell_stop: req.price < bid,
-    buy_stop_limit: req.price > ask && req.limitPrice !== undefined && req.limitPrice < req.price,
-    sell_stop_limit: req.price < bid && req.limitPrice !== undefined && req.limitPrice > req.price,
   }[req.type];
-  return checkLots(req.lots)
-    ?? (stopLimit && (!Number.isFinite(req.limitPrice) || (req.limitPrice ?? 0) <= 0) ? 'Enter a valid stop limit price' : null)
+  const error = checkLots(req.lots)
     ?? (valid ? null : `Invalid price for ${ORDER_LABELS[req.type]}`)
-    ?? checkStops(sideOf(req.type), stopLimit ? req.limitPrice! : req.price, req.sl, req.tp);
-}
-
-export function placePending(state: AccountState, quotes: Quotes, req: PendingOrderRequest, now: number): Result {
-  const error = pendingOrderError(quotes, req);
+    ?? checkStops(sideOf(req.type), req.price, req.sl, req.tp);
   if (error) return fail(error);
   const order: Order = { ...req, id: state.nextId, createdTime: now };
   const next = { ...state, nextId: state.nextId + 1, orders: [...state.orders, order] };
   return { ok: true, state: log(next, now, 'Trades', `order placed: #${order.id} ${ORDER_LABELS[req.type]} ${req.lots.toFixed(2)} ${req.symbol} at ${req.price}`) };
-}
-
-export function modifyPendingOrder(
-  state: AccountState, quotes: Quotes, id: number, req: Omit<PendingOrderRequest, 'symbol'>, now: number,
-): Result {
-  const order = state.orders.find((candidate) => candidate.id === id);
-  if (!order) return fail('Pending order not found');
-  const request: PendingOrderRequest = { ...req, symbol: order.symbol };
-  const error = pendingOrderError(quotes, request);
-  if (error) return fail(error);
-  const updated: Order = { ...order, ...request };
-  const next = { ...state, orders: state.orders.map((candidate) => candidate.id === id ? updated : candidate) };
-  const detail = request.limitPrice === undefined
-    ? `at ${request.price}`
-    : `stop ${request.price}, limit ${request.limitPrice}`;
-  return { ok: true, state: log(next, now, 'Trades', `pending order modified: #${id} ${ORDER_LABELS[request.type]} ${request.lots.toFixed(2)} ${request.symbol} ${detail}`) };
 }
 
 export function closePosition(
@@ -298,26 +221,8 @@ export function processTick(state: AccountState, quotes: Quotes, now: number): A
       sell_limit: bid >= order.price,
       buy_stop: ask >= order.price,
       sell_stop: bid <= order.price,
-      buy_stop_limit: ask >= order.price,
-      sell_stop_limit: bid <= order.price,
     }[order.type];
     if (!hit) continue;
-    if (order.type === 'buy_stop_limit' || order.type === 'sell_stop_limit') {
-      if (!Number.isFinite(order.limitPrice) || order.limitPrice === undefined) {
-        const without = { ...next, orders: next.orders.filter((o) => o.id !== order.id) };
-        next = log(without, now, 'Trades', `order #${order.id} rejected: Stop Limit Price is missing`);
-        continue;
-      }
-      const type: PendingType = order.type === 'buy_stop_limit' ? 'buy_limit' : 'sell_limit';
-      const limitOrder: Order = { ...order, type, price: order.limitPrice, limitPrice: undefined };
-      next = log(
-        { ...next, orders: next.orders.map((o) => o.id === order.id ? limitOrder : o) },
-        now,
-        'Trades',
-        `stop-limit order #${order.id} triggered; ${ORDER_LABELS[type]} placed at ${order.limitPrice}`,
-      );
-      continue;
-    }
     const without = { ...next, orders: next.orders.filter((o) => o.id !== order.id) };
     const result = addPosition(without, quotes, order.id, order.symbol, sideOf(order.type), order.lots, now, order.sl, order.tp);
     next = result.ok ? result.state : log(without, now, 'Trades', `order #${order.id} rejected: ${result.error}`);

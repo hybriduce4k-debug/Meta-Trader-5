@@ -7,9 +7,6 @@ import { ToastBanner } from '../components/ToastBanner';
 import { useMarketEngine } from '../store/useMarketEngine';
 import { useTradingStore } from '../store/useTradingStore';
 import { useColors } from '../theme';
-import { configureNotifications } from '../utils/configureNotifications';
-
-configureNotifications();
 
 export default function RootLayout() {
   const ready = useMarketEngine();

@@ -107,7 +107,6 @@ export function TradeScreen() {
         {orderMenu && (
           <>
             <SheetItem icon="trash-outline" label="Delete Order" color={c.down} onPress={() => { cancel(orderMenu.id); setOrderMenu(null); }} />
-            <SheetItem icon="create-outline" label="Modify Order" onPress={() => { const order = orderMenu; setOrderMenu(null); afterSheetCloses(() => openOrder(order.symbol, order.id)); }} />
             <SheetItem icon="stats-chart-outline" label="Chart" onPress={() => { setOrderMenu(null); openChart(orderMenu.symbol); }} />
           </>
         )}
@@ -178,11 +177,7 @@ function OrderRow({ order: o, onLongPress }: { order: Order; onLongPress: () => 
         </Text>
         <Text style={{ color: c.muted }}>placed</Text>
       </View>
-      <Text style={[tabular, { color: c.muted }]}>
-        {o.limitPrice === undefined
-          ? `at ${o.price.toFixed(digits)} → ${(buy ? quote.ask : quote.bid).toFixed(digits)}`
-          : `stop ${o.price.toFixed(digits)} → limit ${o.limitPrice.toFixed(digits)}`}
-      </Text>
+      <Text style={[tabular, { color: c.muted }]}>at {o.price.toFixed(digits)} → {(buy ? quote.ask : quote.bid).toFixed(digits)}</Text>
     </Pressable>
   );
 }

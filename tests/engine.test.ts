@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  cancelOrder, closePosition, createPriceAlert, initialAccount, makeTick, modifyPosition, nextTick, openMarket,
-  modifyPendingOrder, placePending, processPriceAlerts, processTick, seedCandles, timeframeEntries, updateCandles, CANDLE_COUNT, type Result,
+  cancelOrder, closePosition, initialAccount, makeTick, modifyPosition, nextTick, openMarket,
+  placePending, processTick, seedCandles, updateCandles, CANDLE_COUNT, type Result,
 } from '../src/store/engine';
 import type { AccountState, Quotes, SymbolName } from '../src/types';
 import { formatMoney, splitPrice } from '../src/utils/format';
-import { atr, bollinger, macd, rsi } from '../src/utils/indicators';
-import { ADDED_SYMBOLS, INSTRUMENTS, SYMBOLS, TIMEFRAMES, upgradeWatchlist } from '../src/utils/instruments';
+import { ADDED_SYMBOLS, INSTRUMENTS, SYMBOLS, upgradeWatchlist } from '../src/utils/instruments';
 import { accountSummary, marginFor, profitAt } from '../src/utils/math';
 
 const market = (overrides: Partial<Record<SymbolName, number>> = {}) =>
@@ -79,39 +78,6 @@ test('all four pending types trigger only when crossed', () => {
   }
 });
 
-test('stop-limit order places a limit order on trigger and fills only at its limit', () => {
-  const pending = ok(placePending(initialAccount(0), market(), {
-    symbol: 'EURUSD', type: 'buy_stop_limit', price: 1.161, limitPrice: 1.1605, lots: 0.1,
-  }, 1));
-  const triggered = processTick(pending, market({ EURUSD: 1.161 }), 2);
-  assert.equal(triggered.orders.length, 1);
-  assert.equal(triggered.orders[0].type, 'buy_limit');
-  assert.equal(triggered.orders[0].price, 1.1605);
-  assert.equal(triggered.positions.length, 0);
-
-  const filled = processTick(triggered, market({ EURUSD: 1.1603 }), 3);
-  assert.equal(filled.orders.length, 0);
-  assert.equal(filled.positions[0].side, 'buy');
-  assert.equal(filled.positions[0].openPrice, 1.16042);
-});
-
-test('pending orders can be modified without changing their order ID', () => {
-  const quotes = market();
-  const pending = ok(placePending(initialAccount(0), quotes, {
-    symbol: 'EURUSD', type: 'buy_limit', price: 1.15, lots: 0.1,
-  }, 1));
-  const id = pending.orders[0].id;
-  const modified = ok(modifyPendingOrder(pending, quotes, id, {
-    type: 'buy_stop_limit', price: 1.161, limitPrice: 1.1605, lots: 0.2,
-  }, 2));
-  assert.equal(modified.orders[0].id, id);
-  assert.equal(modified.orders[0].type, 'buy_stop_limit');
-  assert.equal(modified.orders[0].limitPrice, 1.1605);
-  assert.equal(modifyPendingOrder(modified, quotes, id, {
-    type: 'buy_stop_limit', price: 1.161, limitPrice: 1.162, lots: 0.2,
-  }, 3).ok, false);
-});
-
 test('invalid requests are rejected', () => {
   const s = initialAccount(0);
   const q = market();
@@ -122,7 +88,6 @@ test('invalid requests are rejected', () => {
   assert.equal(openMarket(s, q, { ...base, tp: 1.15 }, 1).ok, false);
   assert.equal(openMarket(s, q, { symbol: 'BTCUSD', side: 'buy', lots: 100 }, 1).ok, false);
   assert.equal(placePending(s, q, { symbol: 'EURUSD', type: 'buy_limit', price: 1.17, lots: 0.1 }, 1).ok, false);
-  assert.equal(placePending(s, q, { symbol: 'EURUSD', type: 'buy_stop_limit', price: 1.161, limitPrice: 1.162, lots: 0.1 }, 1).ok, false);
 });
 
 test('modify and cancel', () => {
@@ -147,57 +112,6 @@ test('ticks and candles stay consistent', () => {
   }
   assert.equal(candles.length, CANDLE_COUNT);
   assert.ok(candles.every((c) => c.high >= Math.max(c.open, c.close) && c.low <= Math.min(c.open, c.close)));
-});
-
-test('mobile chart exposes the nine standard timeframes', () => {
-  assert.deepEqual(timeframeEntries.map(([timeframe]) => timeframe), ['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1', 'W1', 'MN1']);
-  assert.equal(TIMEFRAMES.M30, 30 * 60_000);
-  assert.equal(TIMEFRAMES.W1, 7 * 24 * 60 * 60_000);
-  assert.equal(TIMEFRAMES.MN1, 30 * 24 * 60 * 60_000);
-});
-
-test('expanded chart indicators return aligned values and handle flat or short series', () => {
-  const bands = bollinger([1, 2, 3], 3, 2);
-  assert.equal(bands.middle[1], null);
-  near(bands.middle[2]!, 2);
-  near(bands.upper[2]!, 2 + 2 * Math.sqrt(2 / 3));
-  near(bands.lower[2]!, 2 - 2 * Math.sqrt(2 / 3));
-
-  assert.equal(rsi([1, 2, 3], 14).every((value) => value === null), true);
-  assert.equal(rsi([1, 2, 3, 4], 2)[2], 100);
-  assert.equal(rsi([5, 5, 5], 2)[2], 50);
-
-  const series = Array.from({ length: 40 }, (_, index) => index);
-  const result = macd(series);
-  assert.equal(result.line[24], null);
-  assert.notEqual(result.line[25], null);
-  assert.equal(result.signal[32], null);
-  assert.notEqual(result.signal[33], null);
-  near(result.histogram[33]!, result.line[33]! - result.signal[33]!);
-
-  const candles = [0, 1, 2, 3].map((index) => ({
-    time: index, open: index + 1, high: index + 2, low: index, close: index + 1,
-  }));
-  assert.deepEqual(atr(candles, 2).slice(0, 2), [null, null]);
-  near(atr(candles, 2)[2]!, 2);
-  near(atr(candles, 2)[3]!, 2);
-});
-
-test('price alerts validate direction and notify once when crossed', () => {
-  const quotes = market();
-  const initial = initialAccount(0);
-  const created = createPriceAlert(initial, quotes, { symbol: 'EURUSD', direction: 'above', price: 1.161 }, 1);
-  const account = ok(created);
-  assert.equal(account.alerts.length, 1);
-  assert.equal(createPriceAlert(account, quotes, { symbol: 'EURUSD', direction: 'above', price: 1.16 }, 2).ok, false);
-
-  const beforeThreshold = processPriceAlerts(account, market({ EURUSD: 1.1605 }), 3);
-  assert.equal(beforeThreshold, account);
-  const triggered = processPriceAlerts(account, market({ EURUSD: 1.161 }), 4);
-  assert.equal(triggered.alerts.length, 0);
-  assert.equal(triggered.messages[0].title, 'EURUSD price alert');
-  assert.equal(triggered.messages[0].read, false);
-  assert.equal(processPriceAlerts(triggered, market({ EURUSD: 1.162 }), 5), triggered);
 });
 
 test('formatting', () => {

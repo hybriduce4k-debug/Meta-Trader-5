@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SplitPriceText } from '../components/SplitPriceText';
@@ -19,51 +19,32 @@ import { point } from '../utils/math';
 const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 export function NewOrderScreen() {
-  const params = useLocalSearchParams<{ symbol?: string; orderId?: string }>();
+  const params = useLocalSearchParams<{ symbol?: string }>();
   const symbol: SymbolName = SYMBOLS.includes(params.symbol as SymbolName) ? (params.symbol as SymbolName) : 'EURUSD';
-  const orderId = params.orderId === undefined ? undefined : Number(params.orderId);
-  const editingOrder = useTradingStore((s) => s.orders.find((order) => order.id === orderId));
   const c = useColors();
   const { bottom } = useSafeAreaInsets();
   const quote = useMarketStore((s) => s.quotes[symbol]);
   const ticks = useMarketStore((s) => s.ticks[symbol]);
   const openMarket = useTradingStore((s) => s.openMarket);
   const placePending = useTradingStore((s) => s.placePending);
-  const modifyPendingOrder = useTradingStore((s) => s.modifyPendingOrder);
   const showToast = useUiStore((s) => s.showToast);
 
   const [type, setType] = useState<OrderType>('market');
   const [picking, setPicking] = useState(false);
   const [lots, setLots] = useState('0.10');
   const [price, setPrice] = useState('');
-  const [limitPrice, setLimitPrice] = useState('');
   const [sl, setSl] = useState('');
   const [tp, setTp] = useState('');
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!editingOrder) return;
-    const orderDigits = INSTRUMENTS[editingOrder.symbol].digits;
-    setType(editingOrder.type);
-    setLots(editingOrder.lots.toFixed(2));
-    setPrice(editingOrder.price.toFixed(orderDigits));
-    setLimitPrice(editingOrder.limitPrice?.toFixed(orderDigits) ?? '');
-    setSl(editingOrder.sl?.toFixed(orderDigits) ?? '');
-    setTp(editingOrder.tp?.toFixed(orderDigits) ?? '');
-  }, [editingOrder?.id]);
 
   const { digits } = INSTRUMENTS[symbol];
   const step = point(symbol) * 10;
   const stopOffset = step * 20;
   const pending = type !== 'market';
-  const stopLimit = type === 'buy_stop_limit' || type === 'sell_stop_limit';
   const volume = parseNumber(lots) ?? 0;
   const defaultSide = pending ? sideOf(type) : 'buy';
-  const entryPrice = pending
-    ? parseNumber(stopLimit ? limitPrice : price) ?? (defaultSide === 'buy' ? quote.ask : quote.bid)
-    : defaultSide === 'buy' ? quote.bid : quote.ask;
-  const slBase = entryPrice + (defaultSide === 'buy' ? -stopOffset : stopOffset);
-  const tpBase = entryPrice + (defaultSide === 'buy' ? stopOffset : -stopOffset);
+  const slBase = defaultSide === 'buy' ? quote.bid - stopOffset : quote.ask + stopOffset;
+  const tpBase = defaultSide === 'buy' ? quote.ask + stopOffset : quote.bid - stopOffset;
 
   const bumpLots = (delta: number) => setLots(Math.min(100, Math.max(0.01, volume + delta)).toFixed(2));
 
@@ -71,36 +52,12 @@ export function NewOrderScreen() {
     const request = { symbol, lots: volume, sl: parseNumber(sl), tp: parseNumber(tp) };
     let result: string | null;
     let confirmation: string;
-    if (orderId !== undefined) {
-      const p = parseNumber(price);
-      const limit = parseNumber(limitPrice);
-      result = type === 'market'
-        ? 'Select a pending order type to modify this order'
-        : p === undefined
-          ? 'Enter a price for the pending order'
-          : modifyPendingOrder(orderId, {
-              type,
-              lots: volume,
-              price: Number(p.toFixed(digits)),
-              sl: parseNumber(sl),
-              tp: parseNumber(tp),
-              ...(stopLimit && limit !== undefined ? { limitPrice: Number(limit.toFixed(digits)) } : {}),
-            });
-      confirmation = `${ORDER_LABELS[type]} ${volume.toFixed(2)} ${symbol} modified`;
-    } else if (type === 'market') {
+    if (type === 'market') {
       result = openMarket({ ...request, side });
       confirmation = `${side.toUpperCase()} ${volume.toFixed(2)} ${symbol} at ${(side === 'buy' ? quote.ask : quote.bid).toFixed(digits)}`;
     } else {
       const p = parseNumber(price);
-      const limit = parseNumber(limitPrice);
-      result = p === undefined
-        ? 'Enter a price for the pending order'
-        : placePending({
-            ...request,
-            type,
-            price: Number(p.toFixed(digits)),
-            ...(stopLimit && limit !== undefined ? { limitPrice: Number(limit.toFixed(digits)) } : {}),
-          });
+      result = p === undefined ? 'Enter a price for the pending order' : placePending({ ...request, type, price: Number(p.toFixed(digits)) });
       confirmation = `${ORDER_LABELS[type]} ${volume.toFixed(2)} ${symbol} placed at ${p?.toFixed(digits) ?? ''}`;
     }
     if (result) setError(result);
@@ -113,7 +70,7 @@ export function NewOrderScreen() {
 
   return (
     <Screen>
-      <TopBar title={symbol} subtitle={`${orderId === undefined ? '' : 'MODIFY PENDING ORDER · '}${INSTRUMENTS[symbol].description} · SIMULATION`} onBack={goBack} />
+      <TopBar title={symbol} subtitle={INSTRUMENTS[symbol].description} onBack={goBack} />
       <Pressable onPress={() => setPicking(true)} style={[styles.type, { borderColor: c.border }]} accessibilityLabel="Execution type">
         <Text style={{ color: c.text, fontSize: 16 }}>{ORDER_LABELS[type]} <Ionicons name="chevron-down" size={14} /></Text>
       </Pressable>
@@ -134,8 +91,7 @@ export function NewOrderScreen() {
             <SplitPriceText price={quote.bid} digits={digits} color={c.accent} scale={1.15} />
             <SplitPriceText price={quote.ask} digits={digits} color={c.down} scale={1.15} />
           </View>
-          <PriceField label={stopLimit ? 'Stop Price' : 'Price'} value={pending ? price : ''} onChange={setPrice} base={quote.bid} step={step} digits={digits} editable={pending} />
-          {stopLimit && <PriceField label="Limit Price" value={limitPrice} onChange={setLimitPrice} base={quote.bid} step={step} digits={digits} />}
+          <PriceField label="Price" value={pending ? price : ''} onChange={setPrice} base={quote.bid} step={step} digits={digits} editable={pending} />
           <PriceField label="SL" value={sl} onChange={setSl} base={slBase} step={step} digits={digits} underline="#EF4444" />
           <PriceField label="TP" value={tp} onChange={setTp} base={tpBase} step={step} digits={digits} underline="#2196F3" />
           <TickChart ticks={ticks} />
@@ -158,8 +114,8 @@ export function NewOrderScreen() {
         )}
       </View>
       <Sheet visible={picking} onClose={() => setPicking(false)} title="Execution type">
-        {(Object.keys(ORDER_LABELS) as OrderType[]).filter((t) => orderId === undefined || t !== 'market').map((t) => (
-          <SheetItem key={t} label={ORDER_LABELS[t]} checked={t === type} onPress={() => { setType(t); setPrice(''); setLimitPrice(''); setError(null); setPicking(false); }} />
+        {(Object.keys(ORDER_LABELS) as OrderType[]).map((t) => (
+          <SheetItem key={t} label={ORDER_LABELS[t]} checked={t === type} onPress={() => { setType(t); setError(null); setPicking(false); }} />
         ))}
       </Sheet>
     </Screen>

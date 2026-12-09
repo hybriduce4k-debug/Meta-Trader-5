@@ -1,7 +1,6 @@
 import { memo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { OrderActionSheet } from '../components/OrderActionSheet';
-import { PriceAlertSheet } from '../components/PriceAlertSheet';
 import { SplitPriceText } from '../components/SplitPriceText';
 import { Empty, IconButton, Screen, Sheet, SheetItem, TopBar } from '../components/ui';
 import { useMarketStore } from '../store/useMarketStore';
@@ -34,15 +33,11 @@ const QuoteRow = memo(function QuoteRow({ symbol, onPress }: { symbol: SymbolNam
 export function QuotesScreen() {
   const c = useColors();
   const watchlist = useTradingStore((s) => s.watchlist);
-  const alerts = useTradingStore((s) => s.alerts);
   const toggleSymbol = useTradingStore((s) => s.toggleSymbol);
   const moveSymbol = useTradingStore((s) => s.moveSymbol);
-  const removePriceAlert = useTradingStore((s) => s.removePriceAlert);
   const [selected, setSelected] = useState<SymbolName | null>(null);
-  const [alertSymbol, setAlertSymbol] = useState<SymbolName | null>(null);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [managingAlerts, setManagingAlerts] = useState(false);
 
   return (
     <Screen>
@@ -51,7 +46,6 @@ export function QuotesScreen() {
         right={
           <>
             <IconButton icon="add" label="Add or remove symbols" onPress={() => setAdding(true)} />
-            <IconButton icon="notifications-outline" label="Price alerts" onPress={() => setManagingAlerts(true)} />
             <IconButton icon={editing ? 'checkmark' : 'pencil'} label="Edit watchlist" onPress={() => setEditing(!editing)} />
           </>
         }
@@ -69,28 +63,11 @@ export function QuotesScreen() {
           </View>
         ) : <QuoteRow symbol={item} onPress={setSelected} />}
       />
-      <OrderActionSheet
-        symbol={selected}
-        onClose={() => setSelected(null)}
-        onCreateAlert={setAlertSymbol}
-      />
-      <PriceAlertSheet symbol={alertSymbol} onClose={() => setAlertSymbol(null)} />
+      <OrderActionSheet symbol={selected} onClose={() => setSelected(null)} />
       <Sheet visible={adding} onClose={() => setAdding(false)} title="Symbols">
         {SYMBOLS.map((s) => (
           <SheetItem key={s} label={`${s} — ${INSTRUMENTS[s].description}`} checked={watchlist.includes(s)} onPress={() => toggleSymbol(s)} />
         ))}
-      </Sheet>
-      <Sheet visible={managingAlerts} onClose={() => setManagingAlerts(false)} title="Price alerts">
-        {alerts.length === 0
-          ? <Empty text="No active price alerts. Tap a quote and choose Set Price Alert." />
-          : alerts.map((alert) => (
-            <View key={alert.id} style={[styles.alertRow, { borderColor: c.border }]}>
-              <Text style={[tabular, { color: c.text, flex: 1 }]}>
-                {alert.symbol} {alert.direction} {alert.price.toFixed(INSTRUMENTS[alert.symbol].digits)}
-              </Text>
-              <IconButton icon="trash-outline" label={`Remove ${alert.symbol} alert`} color={c.down} onPress={() => removePriceAlert(alert.id)} />
-            </View>
-          ))}
       </Sheet>
     </Screen>
   );
@@ -99,5 +76,4 @@ export function QuotesScreen() {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
   price: { width: 100, alignItems: 'flex-end' },
-  alertRow: { flexDirection: 'row', alignItems: 'center', paddingLeft: 16, borderBottomWidth: StyleSheet.hairlineWidth },
 });

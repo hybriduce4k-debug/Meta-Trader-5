@@ -2,13 +2,9 @@ export type SymbolName =
   | 'XAGUSD' | 'XAUUSD' | 'XPDUSD' | 'XPTUSD' | 'XAUEUR' | 'XAGEUR'
   | 'BCHUSD' | 'BNBUSD' | 'BTCUSD' | 'DSHUSD'
   | 'EURUSD' | 'GBPUSD' | 'USDJPY' | 'V75';
-export type Timeframe = 'M1' | 'M5' | 'M15' | 'M30' | 'H1' | 'H4' | 'D1' | 'W1' | 'MN1';
-export type ChartType = 'bars' | 'candles' | 'line';
-export type IndicatorId = 'sma20' | 'ema50' | 'bollinger20' | 'rsi14' | 'macd' | 'atr14';
-export type DrawingMode = 'horizontal' | 'trendline';
+export type Timeframe = 'M1' | 'M5' | 'M15' | 'H1' | 'H4' | 'D1';
 export type Side = 'buy' | 'sell';
-export type AlertDirection = 'above' | 'below';
-export type PendingType = 'buy_limit' | 'sell_limit' | 'buy_stop' | 'sell_stop' | 'buy_stop_limit' | 'sell_stop_limit';
+export type PendingType = 'buy_limit' | 'sell_limit' | 'buy_stop' | 'sell_stop';
 export type OrderType = 'market' | PendingType;
 export type CloseReason = 'manual' | 'sl' | 'tp';
 
@@ -45,10 +41,6 @@ export interface Candle {
   close: number;
 }
 
-export type ChartDrawing =
-  | { id: string; symbol: SymbolName; timeframe: Timeframe; type: 'horizontal'; price: number }
-  | { id: string; symbol: SymbolName; timeframe: Timeframe; type: 'trendline'; from: { time: number; price: number }; to: { time: number; price: number } };
-
 export interface Position {
   id: number;
   symbol: SymbolName;
@@ -68,7 +60,6 @@ export interface Order {
   type: PendingType;
   lots: number;
   price: number;
-  limitPrice?: number;
   sl?: number;
   tp?: number;
   createdTime: number;
@@ -96,19 +87,10 @@ export interface Message {
   read: boolean;
 }
 
-export interface PriceAlert {
-  id: number;
-  symbol: SymbolName;
-  direction: AlertDirection;
-  price: number;
-  createdTime: number;
-}
-
 export interface AccountState {
   balance: number;
   positions: Position[];
   orders: Order[];
-  alerts: PriceAlert[];
   history: HistoryDeal[];
   journal: JournalEntry[];
   messages: Message[];

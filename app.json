@@ -3,7 +3,7 @@
     "name": "PipLab",
     "slug": "piplab",
     "version": "1.0.0",
-    "orientation": "default",
+    "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
@@ -30,8 +30,7 @@
     },
     "plugins": [
       "expo-router",
-      "expo-font",
-      "expo-notifications"
+      "expo-font"
     ],
     "scheme": "piplab"
   }

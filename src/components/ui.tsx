@@ -36,7 +36,7 @@ export function TopBar({ title, subtitle, right, onBack }: { title: string; subt
         : <IconButton icon="menu" label="Open menu" onPress={() => setDrawer(true)} />}
       <View style={{ flex: 1, marginLeft: 8 }}>
         <Text style={[styles.title, { color: c.text }]} numberOfLines={1}>{title}</Text>
-        <Text style={{ color: c.muted, fontSize: 10 }}>{subtitle ?? 'SIMULATION · no real money'}</Text>
+        {subtitle ? <Text style={{ color: c.muted, fontSize: 10 }}>{subtitle}</Text> : null}
       </View>
       {right}
     </View>

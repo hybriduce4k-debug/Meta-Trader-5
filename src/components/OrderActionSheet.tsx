@@ -10,24 +10,13 @@ import { INSTRUMENTS } from '../utils/instruments';
 import { point } from '../utils/math';
 import { afterSheetCloses, Sheet, SheetItem } from './ui';
 
-export const openOrder = (symbol: SymbolName, orderId?: number) => router.push({
-  pathname: '/order',
-  params: { symbol, ...(orderId === undefined ? {} : { orderId: String(orderId) }) },
-});
+export const openOrder = (symbol: SymbolName) => router.push({ pathname: '/order', params: { symbol } });
 export function openChart(symbol: SymbolName) {
   useUiStore.getState().setChartSymbol(symbol);
   router.navigate('/charts');
 }
 
-export function OrderActionSheet({
-  symbol,
-  onClose,
-  onCreateAlert,
-}: {
-  symbol: SymbolName | null;
-  onClose: () => void;
-  onCreateAlert: (symbol: SymbolName) => void;
-}) {
+export function OrderActionSheet({ symbol, onClose }: { symbol: SymbolName | null; onClose: () => void }) {
   const [properties, setProperties] = useState<SymbolName | null>(null);
   const advanced = useTradingStore((s) => s.advancedQuotes);
   const toggle = useTradingStore((s) => s.toggleAdvanced);
@@ -40,7 +29,6 @@ export function OrderActionSheet({
           <>
             <SheetItem icon="add-circle-outline" label="New Order" onPress={() => run(() => openOrder(symbol))} />
             <SheetItem icon="stats-chart-outline" label="Chart" onPress={() => run(() => openChart(symbol))} />
-            <SheetItem icon="notifications-outline" label="Set Price Alert" onPress={() => run(() => onCreateAlert(symbol))} />
             <SheetItem icon="information-circle-outline" label="Properties" onPress={() => run(() => setProperties(symbol))} />
             <SheetItem icon="list-outline" label={advanced ? 'Simple View Mode' : 'Advanced View Mode'} onPress={() => run(toggle)} />
           </>

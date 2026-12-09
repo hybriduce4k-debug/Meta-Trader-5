@@ -11,6 +11,7 @@
     "test": "tsx --test tests/engine.test.ts"
   },
   "dependencies": {
+    "@expo-google-fonts/roboto-condensed": "^0.4.2",
     "@expo/metro-runtime": "~6.1.2",
     "@expo/vector-icons": "^15.0.3",
     "@react-native-async-storage/async-storage": "2.2.0",
