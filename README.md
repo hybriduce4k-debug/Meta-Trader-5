@@ -36,7 +36,7 @@ The hosted Tradex project provides the shared serverless endpoint at
 variables on the Tradex Vercel project:
 
 - `SUPABASE_URL`
-- `SUPABASE_SERVICE_ROLE_KEY`
+- `SUPABASE_SECRET_KEY` (or legacy `SUPABASE_SERVICE_ROLE_KEY`)
 - `ALLOWED_ORIGINS`
 
 Run `Tradex/supabase/schema.sql` once in the Supabase SQL Editor. Set `ALLOWED_ORIGINS`
@@ -45,7 +45,8 @@ to `https://tradex-43rk.vercel.app`, `https://meta-trader-5-ifnyx.vercel.app`, a
 The bridge is public and accepts simulated demo-balance updates without sign-in;
 `ALLOWED_ORIGINS` is browser CORS, not authentication. Use this only for simulated
 data, never live-account data or credentials. Keep `SUPABASE_SERVICE_ROLE_KEY` only
-in Vercel server-side environment variables.
+in Vercel server-side environment variables. For new Supabase keys, use the
+`sb_secret_...` key as `SUPABASE_SECRET_KEY`; never use the publishable key here.
 
 PipLab defaults to the hosted Tradex endpoint. If `EXPO_PUBLIC_DEMO_BRIDGE_URL` is
 already set in PipLab's Vercel project, update it to
