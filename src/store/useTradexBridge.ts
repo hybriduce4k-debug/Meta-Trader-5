@@ -7,6 +7,8 @@ import { useMarketStore } from './useMarketStore';
 import { useTradingStore } from './useTradingStore';
 import { useUiStore } from './useUiStore';
 
+const hostedBridgeUrl = 'https://tradex-43rk.vercel.app/api/demo/bridge';
+
 export function getBridgeUrl() {
   const configuredUrl = process.env.EXPO_PUBLIC_DEMO_BRIDGE_URL;
   if (configuredUrl) return configuredUrl.replace(/\/+$/, '');
@@ -19,9 +21,9 @@ export function getBridgeUrl() {
       || browserHost === '127.0.0.1'
       || browserHost.endsWith('.local')
       || /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(browserHost);
-    return localBrowserHost ? `http://${browserHost}:4173/api/demo/bridge` : null;
+    return localBrowserHost ? `http://${browserHost}:4173/api/demo/bridge` : hostedBridgeUrl;
   }
-  return host ? `http://${host}:4173/api/demo/bridge` : null;
+  return host ? `http://${host}:4173/api/demo/bridge` : hostedBridgeUrl;
 }
 
 /** Syncs this simulator's demo account with the local or hosted TradeX bridge. */

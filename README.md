@@ -31,35 +31,32 @@ positions and history remain separate because the apps simulate different produc
 
 ## Hosted demo sync (Vercel + Supabase)
 
-The local JSON bridge is for same-network development only. The serverless bridge is
-in `bridge-api/`. Create a second Vercel project from this same GitHub repository and
-set its Root Directory to `bridge-api`; Vercel will detect the API function there.
-Configure these environment variables on that bridge project:
+The hosted Tradex project provides the shared serverless endpoint at
+`https://tradex-43rk.vercel.app/api/demo/bridge`. Configure these environment
+variables on the Tradex Vercel project:
 
 - `SUPABASE_URL`
 - `SUPABASE_SERVICE_ROLE_KEY`
 - `ALLOWED_ORIGINS`
 
 Run `Tradex/supabase/schema.sql` once in the Supabase SQL Editor. Set `ALLOWED_ORIGINS`
-to the hosted Deriv and PipLab page origins (no trailing slashes), then redeploy.
-Sign-in is disabled; anyone who can reach the public bridge can read and change the
-shared demo balance. `ALLOWED_ORIGINS` controls browser CORS, not API access.
-Keep this bridge and its Supabase project for simulated demo data only; never use
-live-account data or credentials. Keep `SUPABASE_SERVICE_ROLE_KEY` only in Vercel
-server-side environment variables and never place it in browser or Expo code.
+to `https://tradex-43rk.vercel.app`, `https://meta-trader-5-ifnyx.vercel.app`, and
+`http://localhost:8080` (comma-separated, no trailing slash), then redeploy Tradex.
+The bridge is public and accepts simulated demo-balance updates without sign-in;
+`ALLOWED_ORIGINS` is browser CORS, not authentication. Use this only for simulated
+data, never live-account data or credentials. Keep `SUPABASE_SERVICE_ROLE_KEY` only
+in Vercel server-side environment variables.
 
-Once the bridge is deployed, use its URL
-(`https://<bridge-project>.vercel.app/api/demo/bridge`) for PipLab's
-`EXPO_PUBLIC_DEMO_BRIDGE_URL`. Set it in the PipLab Vercel project and redeploy.
-Deploy `DerivNext` as a separate static Vercel project and update its trusted bridge
-origin to the bridge project's origin before deploying; untrusted `bridgeApi` origins
-are rejected.
+PipLab defaults to the hosted Tradex endpoint. If `EXPO_PUBLIC_DEMO_BRIDGE_URL` is
+already set in PipLab's Vercel project, update it to
+`https://tradex-43rk.vercel.app/api/demo/bridge` and redeploy PipLab. DerivNext's
+trusted bridge origin is set to `https://tradex-43rk.vercel.app`. Local HTTP
+development in PipLab continues to use the LAN bridge unless the environment variable
+overrides it.
 The PipLab Vercel configuration builds the Expo web export into `dist`.
-Local HTTP development continues to use the LAN bridge.
 
-The hosted bridge intentionally shares one active demo login across these public
-demo pages; it is not a multi-user account service and does not connect to live brokers
-or real funds.
+The bridge intentionally shares one active demo login across the public demo pages;
+it is not a multi-user account service and does not connect to live brokers or real funds.
 
 ## Simulated auto-trading bot
 
