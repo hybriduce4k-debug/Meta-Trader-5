@@ -37,33 +37,27 @@ set its Root Directory to `bridge-api`; Vercel will detect the API function ther
 Configure these environment variables on that bridge project:
 
 - `SUPABASE_URL`
-- `SUPABASE_ANON_KEY`
 - `SUPABASE_SERVICE_ROLE_KEY`
-- `DEMO_BRIDGE_ALLOWED_USER_ID`
 - `ALLOWED_ORIGINS`
 
-Run `Tradex/supabase/schema.sql` once in the Supabase SQL Editor. Create a Supabase
-Auth user for yourself, then set `DEMO_BRIDGE_ALLOWED_USER_ID` to that user's ID from
-the Supabase Auth Users page. Set `ALLOWED_ORIGINS` to the comma-separated origins of
-the hosted Deriv and PipLab pages (no trailing slashes), then redeploy.
-The hosted bridge verifies each access token with Supabase Auth and permits only that
-user. The `SUPABASE_ANON_KEY` is public client configuration; keep
-`SUPABASE_SERVICE_ROLE_KEY` only in Vercel server-side environment variables and never
-place it in browser or Expo code.
+Run `Tradex/supabase/schema.sql` once in the Supabase SQL Editor. Set `ALLOWED_ORIGINS`
+to the hosted Deriv and PipLab page origins (no trailing slashes), then redeploy.
+Sign-in is disabled; anyone who can reach the public bridge can read and change the
+shared demo balance. `ALLOWED_ORIGINS` controls browser CORS, not API access.
+Keep this bridge and its Supabase project for simulated demo data only; never use
+live-account data or credentials. Keep `SUPABASE_SERVICE_ROLE_KEY` only in Vercel
+server-side environment variables and never place it in browser or Expo code.
 
 Once the bridge is deployed, use its URL
 (`https://<bridge-project>.vercel.app/api/demo/bridge`) for PipLab's
 `EXPO_PUBLIC_DEMO_BRIDGE_URL`. Set it in the PipLab Vercel project and redeploy.
 Deploy `DerivNext` as a separate static Vercel project and update its trusted bridge
 origin to the bridge project's origin before deploying; untrusted `bridgeApi` origins
-are rejected so a URL parameter cannot redirect Supabase session tokens elsewhere.
+are rejected.
 The PipLab Vercel configuration builds the Expo web export into `dist`.
-Both hosted clients display a Supabase email/password sign-in screen and store only
-the Supabase session (not the password). Use the same authorized account in Deriv
-and PipLab. The Vercel bridge URL's public auth configuration is used to sign in;
-local HTTP development continues to use the LAN bridge without hosted sign-in.
+Local HTTP development continues to use the LAN bridge.
 
-The hosted bridge intentionally shares one active demo login across these personal
+The hosted bridge intentionally shares one active demo login across these public
 demo pages; it is not a multi-user account service and does not connect to live brokers
 or real funds.
 

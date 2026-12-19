@@ -4,18 +4,15 @@ import { ActivityIndicator, Platform, View, useWindowDimensions } from 'react-na
 import { RobotoCondensed_400Regular, RobotoCondensed_700Bold, useFonts } from '@expo-google-fonts/roboto-condensed';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Drawer } from '../components/Drawer';
-import { DemoBridgeSignIn } from '../components/DemoBridgeSignIn';
 import { ToastBanner } from '../components/ToastBanner';
-import { useDemoBridgeAuth } from '../store/demoBridgeAuth';
 import { useMarketEngine } from '../store/useMarketEngine';
-import { getBridgeUrl, useTradexBridge } from '../store/useTradexBridge';
+import { useTradexBridge } from '../store/useTradexBridge';
 import { useTradingStore } from '../store/useTradingStore';
 import { useColors } from '../theme';
 
 export default function RootLayout() {
   const ready = useMarketEngine();
-  const bridgeAuth = useDemoBridgeAuth(getBridgeUrl());
-  useTradexBridge(ready, bridgeAuth.authenticated, bridgeAuth.expireSession);
+  useTradexBridge(ready);
   const [fontsLoaded, fontError] = useFonts({ RobotoCondensed_400Regular, RobotoCondensed_700Bold });
   if (fontError) throw fontError;
   const dark = useTradingStore((s) => s.dark);
@@ -41,18 +38,14 @@ export default function RootLayout() {
         <View style={app}>
           <StatusBar style={dark ? 'light' : 'dark'} />
           {ready && fontsLoaded ? (
-            bridgeAuth.required && bridgeAuth.loading
-              ? <View style={{ flex: 1, justifyContent: 'center', backgroundColor: c.bg }}><ActivityIndicator color={c.accent} /></View>
-              : bridgeAuth.required && !bridgeAuth.authenticated
-                ? <DemoBridgeSignIn error={bridgeAuth.error} loading={bridgeAuth.loading} onSignIn={bridgeAuth.signIn} />
-                : <>
-                    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}>
-                      <Stack.Screen name="(tabs)" />
-                      <Stack.Screen name="order" options={{ presentation: 'modal' }} />
-                    </Stack>
-                    <Drawer />
-                    <ToastBanner />
-                  </>
+            <>
+              <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}>
+                <Stack.Screen name="(tabs)" />
+                <Stack.Screen name="order" options={{ presentation: 'modal' }} />
+              </Stack>
+              <Drawer />
+              <ToastBanner />
+            </>
           ) : (
             <View style={{ flex: 1, justifyContent: 'center', backgroundColor: c.bg }}>
               <ActivityIndicator color={c.accent} />

@@ -24,45 +24,6 @@ function applyCors(request, response) {
   return true;
 }
 
-function getSupabaseAuthConfig() {
-  const url = process.env.SUPABASE_URL;
-  const anonKey = process.env.SUPABASE_ANON_KEY;
-  if (!url || !anonKey) throw new Error("Supabase Auth configuration is missing");
-  return { url: url.replace(/\/+$/, ""), anonKey };
-}
-
-async function authorizeBridgeRequest(request) {
-  const authorization = request.headers.authorization;
-  const token = typeof authorization === "string"
-    ? authorization.match(/^Bearer\s+([^\s,]+)$/i)?.[1]
-    : undefined;
-  if (!token) return { status: 401, error: "Authentication required" };
-
-  const { url, anonKey } = getSupabaseAuthConfig();
-  const allowedUserId = process.env.DEMO_BRIDGE_ALLOWED_USER_ID?.trim();
-  if (!allowedUserId) throw new Error("Demo bridge user is not configured");
-
-  const response = await fetch(`${url}/auth/v1/user`, {
-    headers: {
-      apikey: anonKey,
-      Authorization: `Bearer ${token}`,
-    },
-  });
-  if ([400, 401, 403].includes(response.status)) {
-    return { status: 401, error: "Invalid or expired session" };
-  }
-  if (!response.ok) {
-    console.error("Supabase Auth verification failed:", response.status);
-    throw new Error("Supabase Auth verification failed");
-  }
-
-  const user = await response.json();
-  if (user?.id !== allowedUserId) {
-    return { status: 403, error: "This account cannot access the Demo bridge" };
-  }
-  return null;
-}
-
 function getSupabaseConfig() {
   const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -163,32 +124,9 @@ export default async function handler(request, response) {
     return;
   }
 
-  if (request.method === "GET" && url.searchParams.get("authConfig") === "1") {
-    try {
-      const { url: supabaseUrl, anonKey } = getSupabaseAuthConfig();
-      sendJson(response, 200, { supabaseUrl, anonKey });
-    } catch (error) {
-      console.error("Could not read Supabase Auth configuration:", error);
-      sendJson(response, 503, { error: "Hosted Demo authentication is unavailable" });
-    }
-    return;
-  }
-
   if (request.method !== "GET" && request.method !== "POST") {
     response.setHeader("Allow", "GET, POST, OPTIONS");
     sendJson(response, 405, { error: "Method not allowed" });
-    return;
-  }
-
-  try {
-    const authorizationError = await authorizeBridgeRequest(request);
-    if (authorizationError) {
-      sendJson(response, authorizationError.status, { error: authorizationError.error });
-      return;
-    }
-  } catch (error) {
-    console.error("Could not verify hosted Demo access:", error);
-    sendJson(response, 503, { error: "Hosted Demo authentication is unavailable" });
     return;
   }
 

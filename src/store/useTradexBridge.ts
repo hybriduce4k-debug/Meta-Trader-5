@@ -2,7 +2,6 @@ import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import { accountSummary } from '../utils/math';
-import { getDemoBridgeAccessToken, isHostedBridgeUrl } from './demoBridgeAuth';
 import { shouldRestoreTradexBalance } from './demoBalanceSync';
 import { useMarketStore } from './useMarketStore';
 import { useTradingStore } from './useTradingStore';
@@ -15,23 +14,25 @@ export function getBridgeUrl() {
   const hostUri = Constants.expoConfig?.hostUri;
   const host = hostUri ? new URL(hostUri.includes('://') ? hostUri : `http://${hostUri}`).hostname : null;
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
-    return `http://${window.location.hostname}:4173/api/demo/bridge`;
+    const browserHost = window.location.hostname;
+    const localBrowserHost = browserHost === 'localhost'
+      || browserHost === '127.0.0.1'
+      || browserHost.endsWith('.local')
+      || /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(browserHost);
+    return localBrowserHost ? `http://${browserHost}:4173/api/demo/bridge` : null;
   }
   return host ? `http://${host}:4173/api/demo/bridge` : null;
 }
 
 /** Syncs this simulator's demo account with the local or hosted TradeX bridge. */
-export function useTradexBridge(ready: boolean, authenticated: boolean, onAuthExpired: () => void) {
+export function useTradexBridge(ready: boolean) {
   useEffect(() => {
     if (!ready) return;
     const bridgeUrl = getBridgeUrl();
     if (!bridgeUrl) {
-      console.warn('TradeX sync needs Expo Go to provide a LAN host address. Start Expo with --lan.');
+      console.warn('Set EXPO_PUBLIC_DEMO_BRIDGE_URL for hosted web sync, or start Expo with --lan for local sync.');
       return;
     }
-    const hosted = isHostedBridgeUrl(bridgeUrl);
-    if (hosted && !authenticated) return;
-
     let active = true;
     let syncing = false;
     let hasConnected = false;
@@ -41,32 +42,15 @@ export function useTradexBridge(ready: boolean, authenticated: boolean, onAuthEx
       if (syncing || !active) return;
       syncing = true;
       try {
-        const headers: Record<string, string> = {};
-        if (hosted) {
-          const token = await getDemoBridgeAccessToken(bridgeUrl);
-          if (!token) {
-            onAuthExpired();
-            return;
-          }
-          headers.Authorization = `Bearer ${token}`;
-        }
         if (!login) {
-          const activeResponse = await fetch(`${bridgeUrl}?active=1`, { cache: 'no-store', headers });
-          if (hosted && [401, 403].includes(activeResponse.status)) {
-            onAuthExpired();
-            return;
-          }
+          const activeResponse = await fetch(`${bridgeUrl}?active=1`, { cache: 'no-store' });
           if (!activeResponse.ok) throw new Error(`TradeX sync lookup failed (${activeResponse.status})`);
           const activeAccount = await activeResponse.json() as { login: string | null };
           if (!activeAccount.login || !/^\d{1,20}$/.test(activeAccount.login)) return;
           login = activeAccount.login;
           useTradingStore.getState().setTradexLogin(login);
         }
-        const savedResponse = await fetch(`${bridgeUrl}?login=${encodeURIComponent(login)}`, { cache: 'no-store', headers });
-        if (hosted && [401, 403].includes(savedResponse.status)) {
-          onAuthExpired();
-          return;
-        }
+        const savedResponse = await fetch(`${bridgeUrl}?login=${encodeURIComponent(login)}`, { cache: 'no-store' });
         if (!savedResponse.ok) throw new Error(`TradeX saved balance lookup failed (${savedResponse.status})`);
         const saved = await savedResponse.json() as {
           persisted: boolean; balance: number; balanceUpdatedAt?: number; updatedAt?: number;
@@ -85,7 +69,7 @@ export function useTradexBridge(ready: boolean, authenticated: boolean, onAuthEx
         const summary = accountSummary(account.balance, account.positions, market.quotes);
         const response = await fetch(bridgeUrl, {
           method: 'POST',
-          headers: { ...headers, 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             accountKind: 'demo',
             login: Number(login),
@@ -98,10 +82,6 @@ export function useTradexBridge(ready: boolean, authenticated: boolean, onAuthEx
             pending: account.orders,
           }),
         });
-        if (hosted && [401, 403].includes(response.status)) {
-          onAuthExpired();
-          return;
-        }
         if (!response.ok) throw new Error(`TradeX balance update failed (${response.status})`);
         const synced = await response.json() as {
           balance?: number; balanceUpdatedAt?: number; updatedAt?: number;
@@ -121,8 +101,8 @@ export function useTradexBridge(ready: boolean, authenticated: boolean, onAuthEx
       } catch (error) {
         if (!hasShownOffline) {
           hasShownOffline = true;
-          console.warn('TradeX demo sync is unavailable. Keep its dashboard server running on the same Wi-Fi.', error);
-          useUiStore.getState().showToast('TradeX sync unavailable — check the dashboard server and Wi-Fi');
+          console.warn('TradeX demo sync is unavailable. Check that the bridge is available.', error);
+          useUiStore.getState().showToast('TradeX sync unavailable — check the bridge connection');
         }
       } finally {
         syncing = false;
@@ -139,7 +119,7 @@ export function useTradexBridge(ready: boolean, authenticated: boolean, onAuthEx
       clearInterval(timer);
       unsubscribeTrading();
     };
-  }, [ready, authenticated, onAuthExpired]);
+  }, [ready]);
 
   useEffect(() => {
     if (Platform.OS !== 'web' || !ready || typeof window === 'undefined') return;
