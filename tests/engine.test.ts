@@ -6,6 +6,17 @@ import {
 } from '../src/store/engine';
 import type { AccountState, Quotes, SymbolName } from '../src/types';
 import { formatMoney, splitPrice } from '../src/utils/format';
+import { shouldRestoreTradexBalance } from '../src/store/demoBalanceSync';
+import {
+  createDemoBotOrder,
+  DEMO_BOT_CONFIG,
+  getDemoBotSettlementPrice,
+  getDemoBotSignal,
+  isDemoBotDailyLossLimitReached,
+  isDemoBotWin,
+  normalizeDemoBotDuration,
+  summarizeDemoBotHistory,
+} from '../src/store/demoBot';
 import { ADDED_SYMBOLS, INSTRUMENTS, SYMBOLS, upgradeWatchlist } from '../src/utils/instruments';
 import { accountSummary, marginFor, profitAt } from '../src/utils/math';
 
@@ -16,6 +27,13 @@ const ok = (r: Result): AccountState => {
   return r.state;
 };
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-6, `${a} != ${b}`);
+
+test('TradeX balance sync keeps the newer persisted balance', () => {
+  assert.equal(shouldRestoreTradexBalance(0, 100, true), true);
+  assert.equal(shouldRestoreTradexBalance(200, 100, true), false);
+  assert.equal(shouldRestoreTradexBalance(0, undefined, true), true);
+  assert.equal(shouldRestoreTradexBalance(0, 100, false), false);
+});
 
 test('P&L and margin', () => {
   near(profitAt('EURUSD', 'buy', 0.1, 1.16, 1.161), 10);
@@ -39,14 +57,84 @@ test('added metal and crypto symbols include EUR-to-USD conversion', () => {
 });
 
 test('market buy fills at ask, closes at bid, updates balance and history', () => {
-  let s = ok(openMarket(initialAccount(0), market(), { symbol: 'EURUSD', side: 'buy', lots: 0.1 }, 1));
+  const initial = initialAccount(0);
+  assert.equal(initial.balance, 500);
+  let s = ok(openMarket(initial, market(), { symbol: 'EURUSD', side: 'buy', lots: 0.1 }, 1));
   assert.equal(s.positions[0].openPrice, 1.16012);
   const quotes = market({ EURUSD: 1.16112 });
-  near(accountSummary(s.balance, s.positions, quotes).equity, 10010);
+  near(accountSummary(s.balance, s.positions, quotes).equity, 510);
   s = ok(closePosition(s, quotes, s.positions[0].id, 2));
-  assert.equal(s.balance, 10010);
+  assert.equal(s.balance, 510);
   assert.equal(s.positions.length, 0);
   assert.equal(s.history[0].profit, 10);
+});
+
+test('demo bot signals on sustained momentum and its closed trades update virtual balance', () => {
+  const rising = [...Array(6).fill(4200), ...Array(6).fill(4200.2)];
+  const falling = [...rising].reverse();
+  assert.equal(getDemoBotSignal(rising.slice(0, -1)), null);
+  assert.equal(getDemoBotSignal(Array(DEMO_BOT_CONFIG.lookbackTicks).fill(4200)), null);
+  assert.equal(getDemoBotSignal(rising), 'buy');
+  assert.equal(getDemoBotSignal(falling), 'sell');
+
+  const quotes = market();
+  const request = createDemoBotOrder('buy', 11);
+  assert.equal(request.lots, 0.01);
+  assert.equal(request.demoBot, true);
+  assert.equal(request.demoBotCloseAt, 11);
+  assert.equal(request.sl, undefined);
+  assert.equal(request.tp, undefined);
+
+  const opened = ok(openMarket(initialAccount(0), quotes, request, 1));
+  const closePrice = getDemoBotSettlementPrice('buy', opened.positions[0].openPrice, true);
+  const settlementQuotes = {
+    ...quotes,
+    XAUUSD: { ...quotes.XAUUSD, bid: closePrice, ask: closePrice },
+  };
+  const closed = ok(closePosition(opened, settlementQuotes, opened.positions[0].id, 12, 'tp'));
+  assert.equal(closed.history[0].demoBot, true);
+  assert.equal(closed.history[0].reason, 'tp');
+  assert.equal(closed.history[0].profit, 1.5);
+  assert.equal(closed.balance, 501.5);
+});
+
+test('demo bot uses a synthetic 80% win cycle, bounds duration, and applies a 1% daily stop', () => {
+  assert.deepEqual(Array.from({ length: 10 }, (_, index) => isDemoBotWin(index)), [
+    true, true, true, true, false, true, true, true, true, false,
+  ]);
+  assert.equal(isDemoBotWin(-1), false);
+  assert.deepEqual(summarizeDemoBotHistory([
+    ...Array.from({ length: 4 }, () => ({ demoBot: true, profit: 1.5 })),
+    { demoBot: true, profit: -1 },
+    { demoBot: false, profit: 100 },
+  ]), { closed: 5, wins: 4, losses: 1, winRate: 80, profit: 5 });
+  assert.equal(summarizeDemoBotHistory([]).winRate, null);
+  assert.equal(normalizeDemoBotDuration(1), 1);
+  assert.equal(normalizeDemoBotDuration(20.6), 21);
+  assert.equal(normalizeDemoBotDuration(0), 1);
+  assert.equal(normalizeDemoBotDuration(61), 60);
+  assert.equal(normalizeDemoBotDuration(Number.NaN), DEMO_BOT_CONFIG.defaultDurationSeconds);
+  assert.equal(isDemoBotDailyLossLimitReached(10_000, 9_900), true);
+  assert.equal(isDemoBotDailyLossLimitReached(10_000, 9_900.01), false);
+  assert.equal(isDemoBotDailyLossLimitReached(0, -1), false);
+
+  for (const side of ['buy', 'sell'] as const) {
+    for (const won of [true, false]) {
+      const quotes = market();
+      const opened = ok(openMarket(initialAccount(0), quotes, createDemoBotOrder(side, 11), 1));
+      const closePrice = getDemoBotSettlementPrice(side, opened.positions[0].openPrice, won);
+      const settlementQuotes = {
+        ...quotes,
+        XAUUSD: { ...quotes.XAUUSD, bid: closePrice, ask: closePrice },
+      };
+      const reason = won ? 'tp' : 'sl';
+      const closed = ok(closePosition(opened, settlementQuotes, opened.positions[0].id, 12, reason));
+      assert.equal(closed.history[0].demoBot, true);
+      assert.equal(closed.history[0].reason, reason);
+      assert.equal(closed.history[0].profit, won ? 1.5 : -1);
+      assert.equal(closed.balance, won ? 501.5 : 499);
+    }
+  }
 });
 
 test('S/L and T/P trigger on the closing price', () => {

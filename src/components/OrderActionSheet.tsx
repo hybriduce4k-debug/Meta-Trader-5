@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from './AppText';
 import { useMarketStore } from '../store/useMarketStore';
 import { useTradingStore } from '../store/useTradingStore';
 import { useUiStore } from '../store/useUiStore';

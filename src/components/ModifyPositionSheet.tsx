@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Text } from 'react-native';
+import { Text } from './AppText';
 import { useMarketStore } from '../store/useMarketStore';
 import { useTradingStore } from '../store/useTradingStore';
 import { useColors } from '../theme';

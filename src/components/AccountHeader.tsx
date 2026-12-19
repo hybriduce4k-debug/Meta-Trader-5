@@ -1,7 +1,8 @@
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from './AppText';
 import { useMarketStore } from '../store/useMarketStore';
 import { useTradingStore } from '../store/useTradingStore';
-import { tabular, useColors } from '../theme';
+import { fontFamily, tabular, useColors } from '../theme';
 import { formatMoney } from '../utils/format';
 import { accountSummary } from '../utils/math';
 
@@ -22,13 +23,13 @@ export function AccountHeader() {
   ];
   return (
     <View style={{ backgroundColor: background, paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: 1, borderColor: c.border }}>
-      <Text style={[tabular, { textAlign: 'center', fontSize: 22, fontWeight: '700', marginBottom: 4, color: a.profit < 0 ? c.down : a.profit > 0 ? c.up : c.muted }]}>
+      <Text style={[tabular, { fontFamily: fontFamily.regular, textAlign: 'center', fontSize: 22, marginBottom: 4, color: a.profit < 0 ? c.down : a.profit > 0 ? c.up : c.muted }]}>
         {a.profit > 0 ? '+' : ''}{formatMoney(a.profit)} USD
       </Text>
       {rows.map(([label, value]) => (
         <View key={label} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4 }}>
-          <Text style={{ color: c.text, fontWeight: '700' }}>{label}</Text>
-          <Text style={[tabular, { color: c.text, fontWeight: '600' }]}>{value}</Text>
+          <Text style={{ color: c.text, fontFamily: fontFamily.regular }}>{label}</Text>
+          <Text style={[tabular, { color: c.text, fontFamily: fontFamily.regular }]}>{value}</Text>
         </View>
       ))}
     </View>

@@ -52,6 +52,8 @@ export interface Position {
   tp?: number;
   swap: number;
   commission: number;
+  demoBot?: boolean;
+  demoBotCloseAt?: number;
 }
 
 export interface Order {

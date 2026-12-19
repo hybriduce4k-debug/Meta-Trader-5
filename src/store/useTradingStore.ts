@@ -2,13 +2,26 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type { AccountState, PendingType, Side, SymbolName } from '../types';
-import { SYMBOLS, upgradeWatchlist } from '../utils/instruments';
+import { INITIAL_DEPOSIT, SYMBOLS, upgradeWatchlist } from '../utils/instruments';
 import * as engine from './engine';
+import {
+  DEMO_BOT_CONFIG,
+  getDemoBotSettlementPrice,
+  normalizeDemoBotDuration,
+} from './demoBot';
 import { useMarketStore } from './useMarketStore';
 
 interface Settings {
   dark: boolean;
   advancedQuotes: boolean;
+  demoBotEnabled: boolean;
+  demoBotDurationSeconds: number;
+  demoBotTradesCompleted: number;
+  demoBotRiskDay: string;
+  demoBotDayStartBalance: number;
+  demoBotStoppedToday: boolean;
+  balanceUpdatedAt: number;
+  tradexLogin: string | null;
   watchlist: SymbolName[];
 }
 
@@ -23,6 +36,12 @@ interface Actions {
   markMessagesRead: () => void;
   toggleDark: () => void;
   toggleAdvanced: () => void;
+  setDemoBotEnabled: (enabled: boolean) => void;
+  setDemoBotDurationSeconds: (seconds: number) => void;
+  setDemoBotRiskState: (day: string, startBalance: number, stopped: boolean) => void;
+  settleDemoBotPosition: (id: number, won: boolean) => string | null;
+  restoreBalanceFromTradex: (balance: number, updatedAt: number) => void;
+  setTradexLogin: (login: string) => void;
   toggleSymbol: (s: SymbolName) => void;
   moveSymbol: (s: SymbolName, delta: -1 | 1) => void;
   resetAccount: () => void;
@@ -36,25 +55,49 @@ export const useTradingStore = create<TradingStore>()(
       const quotes = () => useMarketStore.getState().quotes;
       const apply = (result: engine.Result) => {
         if (!result.ok) return result.error;
-        set(result.state);
+        const balanceUpdatedAt = result.state.balance !== get().balance ? Date.now() : get().balanceUpdatedAt;
+        set({ ...result.state, balanceUpdatedAt });
         return null;
       };
       return {
         ...engine.initialAccount(Date.now()),
         dark: false,
         advancedQuotes: true,
+        demoBotEnabled: true,
+        demoBotDurationSeconds: DEMO_BOT_CONFIG.defaultDurationSeconds,
+        demoBotTradesCompleted: 0,
+        demoBotRiskDay: '',
+        demoBotDayStartBalance: INITIAL_DEPOSIT,
+        demoBotStoppedToday: false,
+        balanceUpdatedAt: 0,
+        tradexLogin: null,
         watchlist: SYMBOLS,
 
         openMarket: (req) => apply(engine.openMarket(get(), quotes(), req, Date.now())),
         placePending: (req) => apply(engine.placePending(get(), quotes(), req, Date.now())),
-        closePosition: (id) => apply(engine.closePosition(get(), quotes(), id, Date.now())),
-        modifyPosition: (id, sl, tp) => apply(engine.modifyPosition(get(), quotes(), id, sl, tp, Date.now())),
+        closePosition: (id) => {
+          if (get().positions.some((position) => position.id === id && position.demoBot)) {
+            return 'Synthetic bot positions settle automatically';
+          }
+          return apply(engine.closePosition(get(), quotes(), id, Date.now()));
+        },
+        modifyPosition: (id, sl, tp) => {
+          if (get().positions.some((position) => position.id === id && position.demoBot)) {
+            return 'Synthetic bot positions cannot be modified';
+          }
+          return apply(engine.modifyPosition(get(), quotes(), id, sl, tp, Date.now()));
+        },
         cancelOrder: (id) => set(engine.cancelOrder(get(), id, Date.now())),
         onTick: () => {
           const state = get();
           const next = engine.processTick(state, quotes(), Date.now());
           // Only write (and persist) when something actually happened.
-          if (next !== state) set(next);
+          if (next !== state) {
+            set({
+              ...next,
+              balanceUpdatedAt: next.balance !== state.balance ? Date.now() : state.balanceUpdatedAt,
+            });
+          }
         },
         connected: () => set(engine.addJournal(get(), Date.now(), 'Network', 'connected to PipLab-Demo (simulated)')),
         markMessagesRead: () => {
@@ -62,6 +105,39 @@ export const useTradingStore = create<TradingStore>()(
         },
         toggleDark: () => set({ dark: !get().dark }),
         toggleAdvanced: () => set({ advancedQuotes: !get().advancedQuotes }),
+        setDemoBotEnabled: (demoBotEnabled) => set({ demoBotEnabled }),
+        setDemoBotDurationSeconds: (seconds) => set({ demoBotDurationSeconds: normalizeDemoBotDuration(seconds) }),
+        setDemoBotRiskState: (demoBotRiskDay, demoBotDayStartBalance, demoBotStoppedToday) => {
+          if (!Number.isFinite(demoBotDayStartBalance) || demoBotDayStartBalance < 0) return;
+          set({ demoBotRiskDay, demoBotDayStartBalance, demoBotStoppedToday });
+        },
+        settleDemoBotPosition: (id, won) => {
+          const state = get();
+          const position = state.positions.find((item) => item.id === id && item.demoBot);
+          if (!position) return 'Auto bot position is no longer open';
+          const marketQuotes = quotes();
+          const closePrice = getDemoBotSettlementPrice(position.side, position.openPrice, won);
+          const settlementQuotes = {
+            ...marketQuotes,
+            [position.symbol]: { ...marketQuotes[position.symbol], bid: closePrice, ask: closePrice },
+          };
+          const result = engine.closePosition(state, settlementQuotes, id, Date.now(), won ? 'tp' : 'sl');
+          if (!result.ok) return result.error;
+          set({
+            ...result.state,
+            balanceUpdatedAt: result.state.balance !== state.balance ? Date.now() : state.balanceUpdatedAt,
+            demoBotTradesCompleted: state.demoBotTradesCompleted + 1,
+          });
+          return null;
+        },
+        restoreBalanceFromTradex: (balance, updatedAt) => {
+          if (Number.isFinite(balance) && Number.isFinite(updatedAt) && updatedAt > get().balanceUpdatedAt) {
+            set({ balance, balanceUpdatedAt: updatedAt });
+          }
+        },
+        setTradexLogin: (login) => {
+          if (/^\d{1,20}$/.test(login) && get().tradexLogin !== login) set({ tradexLogin: login });
+        },
         toggleSymbol: (s) => {
           const list = get().watchlist;
           set({ watchlist: list.includes(s) ? list.filter((x) => x !== s) : [...list, s] });
@@ -74,17 +150,59 @@ export const useTradingStore = create<TradingStore>()(
           [list[from], list[to]] = [list[to], list[from]];
           set({ watchlist: list });
         },
-        resetAccount: () => set(engine.initialAccount(Date.now())),
+        resetAccount: () => set({
+          ...engine.initialAccount(Date.now()),
+          balanceUpdatedAt: Date.now(),
+          demoBotEnabled: true,
+          demoBotTradesCompleted: 0,
+          demoBotRiskDay: '',
+          demoBotDayStartBalance: INITIAL_DEPOSIT,
+          demoBotStoppedToday: false,
+        }),
       };
     },
     {
       name: 'piplab-account-v1',
       storage: createJSONStorage(() => AsyncStorage),
-      version: 2,
+      version: 7,
       migrate: (persistedState, version) => {
         const persisted = persistedState as Partial<TradingStore>;
-        if (version >= 2) return persisted as TradingStore;
-        return { ...persisted, watchlist: upgradeWatchlist(persisted.watchlist) } as TradingStore;
+        const resetBalance = version < 7;
+        const balanceUpdatedAt = resetBalance
+          ? Date.now() + 1_000
+          : typeof persisted.balanceUpdatedAt === 'number' && Number.isFinite(persisted.balanceUpdatedAt)
+            ? persisted.balanceUpdatedAt
+            : persisted.balance !== undefined && persisted.balance !== INITIAL_DEPOSIT ? Date.now() : 0;
+        const tradexLogin = typeof persisted.tradexLogin === 'string' && /^\d{1,20}$/.test(persisted.tradexLogin)
+          ? persisted.tradexLogin
+          : null;
+        const demoBotEnabled = true;
+        const demoBotTradesCompleted = Number.isSafeInteger(persisted.demoBotTradesCompleted)
+          && persisted.demoBotTradesCompleted! >= 0
+          ? persisted.demoBotTradesCompleted!
+          : 0;
+        const demoBotDayStartBalance = resetBalance
+          ? INITIAL_DEPOSIT
+          : typeof persisted.demoBotDayStartBalance === 'number'
+            && Number.isFinite(persisted.demoBotDayStartBalance) && persisted.demoBotDayStartBalance >= 0
+            ? persisted.demoBotDayStartBalance
+            : typeof persisted.balance === 'number' && Number.isFinite(persisted.balance)
+              ? persisted.balance
+              : INITIAL_DEPOSIT;
+        const next = {
+          ...persisted,
+          ...(resetBalance ? { balance: INITIAL_DEPOSIT } : {}),
+          balanceUpdatedAt,
+          tradexLogin,
+          demoBotEnabled,
+          demoBotDurationSeconds: normalizeDemoBotDuration(persisted.demoBotDurationSeconds ?? DEMO_BOT_CONFIG.defaultDurationSeconds),
+          demoBotTradesCompleted,
+          demoBotRiskDay: resetBalance ? '' : typeof persisted.demoBotRiskDay === 'string' ? persisted.demoBotRiskDay : '',
+          demoBotDayStartBalance,
+          demoBotStoppedToday: resetBalance ? false : persisted.demoBotStoppedToday === true,
+        };
+        if (version >= 2) return next as TradingStore;
+        return { ...next, watchlist: upgradeWatchlist(persisted.watchlist) } as TradingStore;
       },
     },
   ),

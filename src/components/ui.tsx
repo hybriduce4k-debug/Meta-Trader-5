@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import type { ComponentProps, ReactNode } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Text, TextInput } from './AppText';
 import { useUiStore } from '../store/useUiStore';
-import { tabular, useColors } from '../theme';
+import { fontFamily, tabular, useColors } from '../theme';
 import { parseNumber } from '../utils/format';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -35,7 +36,7 @@ export function TopBar({ title, subtitle, right, onBack }: { title: string; subt
         ? <IconButton icon="arrow-back" label="Back" onPress={onBack} />
         : <IconButton icon="menu" label="Open menu" onPress={() => setDrawer(true)} />}
       <View style={{ flex: 1, marginLeft: 8 }}>
-        <Text style={[styles.title, { color: c.text }]} numberOfLines={1}>{title}</Text>
+        <Text style={[styles.title, { color: c.text, fontFamily: fontFamily.regular }]} numberOfLines={1}>{title}</Text>
         {subtitle ? <Text style={{ color: c.muted, fontSize: 10 }}>{subtitle}</Text> : null}
       </View>
       {right}
@@ -125,7 +126,7 @@ export function Empty({ text }: { text: string }) {
 const styles = StyleSheet.create({
   iconButton: { padding: 8 },
   bar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, minHeight: 54, borderBottomWidth: StyleSheet.hairlineWidth },
-  title: { fontSize: 18, fontWeight: '600' },
+  title: { fontSize: 18 },
   sheet: { borderTopLeftRadius: 14, borderTopRightRadius: 14, maxHeight: '75%' },
   sheetTitle: { fontSize: 16, fontWeight: '700', padding: 16, borderBottomWidth: StyleSheet.hairlineWidth },
   item: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth },

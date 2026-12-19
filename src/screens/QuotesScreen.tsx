@@ -1,5 +1,6 @@
 import { memo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../components/AppText';
 import { OrderActionSheet } from '../components/OrderActionSheet';
 import { SplitPriceText } from '../components/SplitPriceText';
 import { Empty, IconButton, Screen, Sheet, SheetItem, TopBar } from '../components/ui';

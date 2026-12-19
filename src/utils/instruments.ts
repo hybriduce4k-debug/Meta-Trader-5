@@ -40,6 +40,6 @@ export const TIMEFRAMES: Record<Timeframe, number> = {
 };
 
 export const LEVERAGE = 500;
-export const INITIAL_DEPOSIT = 10_000;
+export const INITIAL_DEPOSIT = 500;
 export const ACCOUNT = { name: 'Nelson Laurent', server: 'MetaQuotes-Demo', id: '50948210' };
 export const TICK_MS = 800;

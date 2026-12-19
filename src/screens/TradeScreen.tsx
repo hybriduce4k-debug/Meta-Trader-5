@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../components/AppText';
 import { AccountHeader } from '../components/AccountHeader';
 import { ModifyPositionSheet } from '../components/ModifyPositionSheet';
 import { openChart, openOrder } from '../components/OrderActionSheet';
@@ -9,7 +10,7 @@ import { ORDER_LABELS } from '../store/engine';
 import { useMarketStore } from '../store/useMarketStore';
 import { useTradingStore } from '../store/useTradingStore';
 import { useUiStore } from '../store/useUiStore';
-import { tabular, useColors } from '../theme';
+import { fontFamily, tabular, useColors } from '../theme';
 import type { Order, Position } from '../types';
 import { formatDateTime, formatMoney } from '../utils/format';
 import { INSTRUMENTS } from '../utils/instruments';
@@ -32,7 +33,7 @@ export function TradeScreen() {
   const [ordersExpanded, setOrdersExpanded] = useState(true);
 
   const section = (title: string) => (
-    <Text style={[styles.section, { color: c.muted, backgroundColor: c.bg2, borderColor: c.border }]}>{title}</Text>
+    <Text style={[styles.section, { color: c.muted, backgroundColor: c.bg2, borderColor: c.border, fontFamily: fontFamily.regular }]}>{title}</Text>
   );
   const confirmClose = () => {
     if (!confirming) return;
@@ -71,7 +72,7 @@ export function TradeScreen() {
             accessibilityLabel={ordersExpanded ? 'Collapse orders' : 'Expand orders'}
             style={[styles.section, styles.sectionToggle, { backgroundColor: c.bg2, borderColor: c.border }]}
           >
-            <Text style={{ color: c.muted, fontWeight: '700' }}>Orders ({orders.length})</Text>
+            <Text style={{ color: c.muted, fontFamily: fontFamily.regular }}>Orders ({orders.length})</Text>
             <Ionicons name={ordersExpanded ? 'chevron-up' : 'chevron-down'} size={18} color={c.muted} />
           </Pressable>
         )}
@@ -80,12 +81,18 @@ export function TradeScreen() {
 
       <Sheet visible={menu !== null} onClose={() => setMenu(null)} title={menu ? `#${menu.id} ${menu.symbol}, ${menu.side} ${menu.lots}` : ''}>
         {menu && (
-          <>
+          menu.demoBot ? (
+            <Text style={{ color: c.muted, textAlign: 'center', padding: 16 }}>
+              Synthetic bot positions settle automatically after the selected duration.
+            </Text>
+          ) : (
+            <>
             <SheetItem icon="close-circle-outline" label="Close Position" color={c.down} onPress={() => { const position = menu; setMenu(null); afterSheetCloses(() => { setCloseError(null); setConfirming(position); }); }} />
             <SheetItem icon="create-outline" label="Modify Position" onPress={() => { setMenu(null); afterSheetCloses(() => setModifying(menu)); }} />
             <SheetItem icon="add-circle-outline" label="New Order" onPress={() => { setMenu(null); afterSheetCloses(() => openOrder(menu.symbol)); }} />
             <SheetItem icon="stats-chart-outline" label="Chart" onPress={() => { setMenu(null); openChart(menu.symbol); }} />
-          </>
+            </>
+          )
         )}
       </Sheet>
       <Sheet visible={confirming !== null} onClose={() => { setConfirming(null); setCloseError(null); }} title={confirming ? `Close #${confirming.id} ${confirming.symbol}?` : ''}>
@@ -127,6 +134,7 @@ function PositionRow({ position: p, expanded, onPress, onLongPress, onClose, onM
     ['S/L', p.sl?.toFixed(digits) ?? '—'],
     ['T/P', p.tp?.toFixed(digits) ?? '—'],
     ['Open Time', formatDateTime(p.openTime)],
+    ...(p.demoBot && p.demoBotCloseAt ? [['Auto settle', formatDateTime(p.demoBotCloseAt)] as [string, string]] : []),
     ['Order ID', `#${p.id}`],
     ['Swap', formatMoney(p.swap)],
     ['Commission', formatMoney(p.commission)],
@@ -135,29 +143,33 @@ function PositionRow({ position: p, expanded, onPress, onLongPress, onClose, onM
     <View style={[styles.row, { borderColor: c.border }]}>
       <Pressable onPress={onPress} onLongPress={onLongPress}>
         <View style={styles.line}>
-          <Text style={{ color: c.text, fontWeight: '700' }}>
+          <Text style={{ color: c.text, fontFamily: fontFamily.bold }}>
             {p.symbol}, <Text style={{ color: p.side === 'buy' ? c.accent : c.down }}>{p.side} {p.lots.toFixed(2)}</Text>
           </Text>
-          <Text style={[tabular, { fontWeight: '800', color: profit < 0 ? c.down : profit > 0 ? c.accent : c.muted }]}>{formatMoney(profit)} USD</Text>
+          <Text style={[tabular, { fontFamily: fontFamily.bold, color: profit < 0 ? c.down : profit > 0 ? c.accent : c.muted }]}>{formatMoney(profit)} USD</Text>
         </View>
-        <Text style={[tabular, { color: c.muted }]}>{p.openPrice.toFixed(digits)} → {closingPrice(p, quotes).toFixed(digits)}</Text>
+        <Text style={[tabular, { color: c.muted, fontFamily: fontFamily.regular }]}>{p.openPrice.toFixed(digits)} → {closingPrice(p, quotes).toFixed(digits)}</Text>
       </Pressable>
       {expanded && (
         <View style={styles.details}>
           {details.map(([k, v]) => (
             <View key={k} style={styles.line}>
-              <Text style={{ color: c.muted, fontSize: 12 }}>{k}</Text>
-              <Text style={[tabular, { color: c.text, fontSize: 12 }]}>{v}</Text>
+              <Text style={{ color: c.muted, fontSize: 12, fontFamily: fontFamily.regular }}>{k}</Text>
+              <Text style={[tabular, { color: c.text, fontSize: 12, fontFamily: fontFamily.regular }]}>{v}</Text>
             </View>
           ))}
-          <View style={styles.actions}>
-            <Pressable onPress={onClose} accessibilityRole="button" style={[styles.action, { borderColor: c.down }]}>
-              <Text style={{ color: c.down, fontWeight: '700', fontSize: 12 }}>Close Position</Text>
-            </Pressable>
-            <Pressable onPress={onModify} accessibilityRole="button" style={[styles.action, { borderColor: c.accent }]}>
-              <Text style={{ color: c.accent, fontWeight: '700', fontSize: 12 }}>Modify Position</Text>
-            </Pressable>
-          </View>
+          {p.demoBot ? (
+            <Text style={{ color: c.muted, fontSize: 12, paddingTop: 6 }}>Synthetic bot position settles automatically.</Text>
+          ) : (
+            <View style={styles.actions}>
+              <Pressable onPress={onClose} accessibilityRole="button" style={[styles.action, { borderColor: c.down }]}>
+                <Text style={{ color: c.down, fontFamily: fontFamily.bold, fontSize: 12 }}>Close Position</Text>
+              </Pressable>
+              <Pressable onPress={onModify} accessibilityRole="button" style={[styles.action, { borderColor: c.accent }]}>
+                <Text style={{ color: c.accent, fontFamily: fontFamily.bold, fontSize: 12 }}>Modify Position</Text>
+              </Pressable>
+            </View>
+          )}
         </View>
       )}
     </View>
@@ -172,12 +184,12 @@ function OrderRow({ order: o, onLongPress }: { order: Order; onLongPress: () => 
   return (
     <Pressable onLongPress={onLongPress} style={[styles.row, { borderColor: c.border }]}>
       <View style={styles.line}>
-        <Text style={{ color: c.text, fontWeight: '700' }}>
+        <Text style={{ color: c.text, fontFamily: fontFamily.bold }}>
           {o.symbol}, <Text style={{ color: buy ? c.accent : c.down }}>{ORDER_LABELS[o.type].toLowerCase()} {o.lots.toFixed(2)}</Text>
         </Text>
-        <Text style={{ color: c.muted }}>placed</Text>
+        <Text style={{ color: c.muted, fontFamily: fontFamily.regular }}>placed</Text>
       </View>
-      <Text style={[tabular, { color: c.muted }]}>at {o.price.toFixed(digits)} → {(buy ? quote.ask : quote.bid).toFixed(digits)}</Text>
+      <Text style={[tabular, { color: c.muted, fontFamily: fontFamily.regular }]}>at {o.price.toFixed(digits)} → {(buy ? quote.ask : quote.bid).toFixed(digits)}</Text>
     </Pressable>
   );
 }

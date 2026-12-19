@@ -1,6 +1,11 @@
 import type { TextStyle } from 'react-native';
 import { useTradingStore } from '../store/useTradingStore';
 
+export const fontFamily = {
+  regular: 'RobotoCondensed_400Regular',
+  bold: 'RobotoCondensed_700Bold',
+} as const;
+
 const light = {
   bg: '#FFFFFF', bg2: '#F8F9FA', border: '#E5E7EB', text: '#111827', muted: '#6B7280',
   accent: '#2196F3', up: '#2196F3', down: '#EF4444', grid: '#F3F4F6',

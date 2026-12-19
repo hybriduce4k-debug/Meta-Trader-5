@@ -1,6 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { FlatList, StyleSheet, View } from 'react-native';
+import { Text } from '../components/AppText';
 import { Empty, Screen, TopBar } from '../components/ui';
 import { useTradingStore } from '../store/useTradingStore';
 import { useColors } from '../theme';

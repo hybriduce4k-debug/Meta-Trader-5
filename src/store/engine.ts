@@ -128,12 +128,15 @@ export const sideOf = (type: PendingType): Side => (type.startsWith('buy') ? 'bu
 
 function addPosition(
   state: AccountState, quotes: Quotes, id: number, symbol: SymbolName, side: Side, lots: number,
-  now: number, sl?: number, tp?: number,
+  now: number, sl?: number, tp?: number, demoBot?: boolean, demoBotCloseAt?: number,
 ): Result {
   const price = side === 'buy' ? quotes[symbol].ask : quotes[symbol].bid;
   const { freeMargin } = accountSummary(state.balance, state.positions, quotes);
   if (marginFor(symbol, lots, price) > freeMargin) return fail('Not enough money');
-  const position: Position = { id, symbol, side, lots, openPrice: price, openTime: now, sl, tp, swap: 0, commission: 0 };
+  const position: Position = {
+    id, symbol, side, lots, openPrice: price, openTime: now, sl, tp, swap: 0, commission: 0,
+    ...(demoBot ? { demoBot: true, demoBotCloseAt } : {}),
+  };
   let next: AccountState = { ...state, positions: [...state.positions, position] };
   const text = `#${id} ${side} ${lots.toFixed(2)} ${symbol} at ${price.toFixed(INSTRUMENTS[symbol].digits)}`;
   next = log(next, now, 'Trades', `position opened: ${text}`);
@@ -147,13 +150,24 @@ export interface OrderRequest {
   tp?: number;
 }
 
-export function openMarket(state: AccountState, quotes: Quotes, req: OrderRequest & { side: Side }, now: number): Result {
+export function openMarket(
+  state: AccountState,
+  quotes: Quotes,
+  req: OrderRequest & { side: Side; demoBot?: boolean; demoBotCloseAt?: number },
+  now: number,
+): Result {
   const quote = quotes[req.symbol];
   // Stops are checked against the price the position would close at.
   const error = checkLots(req.lots) ?? checkStops(req.side, req.side === 'buy' ? quote.bid : quote.ask, req.sl, req.tp);
   if (error) return fail(error);
+  if (req.demoBot && (!Number.isFinite(req.demoBotCloseAt) || req.demoBotCloseAt! <= now)) {
+    return fail('Auto bot duration must be in the future');
+  }
   const id = state.nextId;
-  return addPosition({ ...state, nextId: id + 1 }, quotes, id, req.symbol, req.side, req.lots, now, req.sl, req.tp);
+  return addPosition(
+    { ...state, nextId: id + 1 }, quotes, id, req.symbol, req.side, req.lots, now, req.sl, req.tp,
+    req.demoBot, req.demoBotCloseAt,
+  );
 }
 
 export function placePending(

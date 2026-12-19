@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { type GestureResponderEvent, StyleSheet, Text, View } from 'react-native';
+import { type GestureResponderEvent, StyleSheet, View } from 'react-native';
+import { Text } from './AppText';
 import Svg, { Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { tabular, useColors } from '../theme';
 import type { Candle, Order, Position, SymbolTick } from '../types';

@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { FlatList, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { FlatList, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Text } from '../components/AppText';
 import { Button, Screen, Sheet, SheetItem, TopBar } from '../components/ui';
 import { useTradingStore } from '../store/useTradingStore';
 import { tabular, useColors } from '../theme';
