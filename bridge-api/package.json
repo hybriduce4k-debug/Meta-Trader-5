@@ -1,0 +1,8 @@
+{
+  "name": "demo-bridge-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/bridge-auth.test.js"
+  }
+}

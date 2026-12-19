@@ -31,8 +31,10 @@ positions and history remain separate because the apps simulate different produc
 
 ## Hosted demo sync (Vercel + Supabase)
 
-The local JSON bridge is for same-network development only. For hosted pages, deploy
-the Tradex API to Vercel and configure these environment variables:
+The local JSON bridge is for same-network development only. The serverless bridge is
+in `bridge-api/`. Create a second Vercel project from this same GitHub repository and
+set its Root Directory to `bridge-api`; Vercel will detect the API function there.
+Configure these environment variables on that bridge project:
 
 - `SUPABASE_URL`
 - `SUPABASE_ANON_KEY`
@@ -43,20 +45,19 @@ the Tradex API to Vercel and configure these environment variables:
 Run `Tradex/supabase/schema.sql` once in the Supabase SQL Editor. Create a Supabase
 Auth user for yourself, then set `DEMO_BRIDGE_ALLOWED_USER_ID` to that user's ID from
 the Supabase Auth Users page. Set `ALLOWED_ORIGINS` to the comma-separated origins of
-the hosted Exness, Deriv, and PipLab pages (no trailing slashes), then redeploy.
+the hosted Deriv and PipLab pages (no trailing slashes), then redeploy.
 The hosted bridge verifies each access token with Supabase Auth and permits only that
 user. The `SUPABASE_ANON_KEY` is public client configuration; keep
 `SUPABASE_SERVICE_ROLE_KEY` only in Vercel server-side environment variables and never
 place it in browser or Expo code.
 
-Deploy `DerivNext` as a separate static Vercel project. Its hosted client is pinned to
-`https://meta-trader-5-024.vercel.app/api/demo/bridge`; untrusted `bridgeApi` origins are
-rejected so a URL parameter cannot redirect Supabase session tokens to another host.
-For hosted PipLab builds, set `EXPO_PUBLIC_DEMO_BRIDGE_URL` to
-`https://meta-trader-5-024.vercel.app/api/demo/bridge` before building.
-The PipLab Vercel configuration builds the Expo web export into `dist`; set
-`EXPO_PUBLIC_DEMO_BRIDGE_URL` in the Vercel project's environment variables and
-redeploy after the TradeX bridge URL is available.
+Once the bridge is deployed, use its URL
+(`https://<bridge-project>.vercel.app/api/demo/bridge`) for PipLab's
+`EXPO_PUBLIC_DEMO_BRIDGE_URL`. Set it in the PipLab Vercel project and redeploy.
+Deploy `DerivNext` as a separate static Vercel project and update its trusted bridge
+origin to the bridge project's origin before deploying; untrusted `bridgeApi` origins
+are rejected so a URL parameter cannot redirect Supabase session tokens elsewhere.
+The PipLab Vercel configuration builds the Expo web export into `dist`.
 Both hosted clients display a Supabase email/password sign-in screen and store only
 the Supabase session (not the password). Use the same authorized account in Deriv
 and PipLab. The Vercel bridge URL's public auth configuration is used to sign in;
