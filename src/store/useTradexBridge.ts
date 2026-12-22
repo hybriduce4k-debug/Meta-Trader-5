@@ -7,7 +7,7 @@ import { useMarketStore } from './useMarketStore';
 import { useTradingStore } from './useTradingStore';
 import { useUiStore } from './useUiStore';
 
-const hostedBridgeUrl = 'https://tradex254.vercel.app/api/demo/bridge';
+const hostedBridgeUrl = 'https://meta-trader-5-bridge-api-uud8.vercel.app/api/demo/bridge';
 
 export function getBridgeUrl() {
   const configuredUrl = process.env.EXPO_PUBLIC_DEMO_BRIDGE_URL;

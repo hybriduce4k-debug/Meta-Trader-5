@@ -54,6 +54,27 @@ test("public bridge reads the active demo login without a session", async () => 
   assert.equal(response.headers["Access-Control-Allow-Headers"], "Content-Type, Authorization");
 });
 
+test("public bridge accepts the Supabase secret key environment variable", async () => {
+  process.env.SUPABASE_URL = "https://project.supabase.co";
+  process.env.SUPABASE_SECRET_KEY = "server-secret-key";
+  delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+  let authorization = "";
+  globalThis.fetch = async (_url, options = {}) => {
+    authorization = options.headers.Authorization;
+    return new Response(JSON.stringify([{ value: "12345" }]), { status: 200 });
+  };
+  const response = makeResponse();
+
+  await handler({
+    method: "GET",
+    url: "/api/demo/bridge?active=1",
+    headers: {},
+  }, response);
+
+  assert.equal(response.statusCode, 200);
+  assert.equal(authorization, "Bearer server-secret-key");
+});
+
 test("public bridge accepts balance updates without a Supabase session", async () => {
   setBridgeEnv();
   let requestUrl = "";

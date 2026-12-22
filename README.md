@@ -31,28 +31,26 @@ positions and history remain separate because the apps simulate different produc
 
 ## Hosted demo sync (Vercel + Supabase)
 
-The hosted Tradex project provides the shared serverless endpoint at
-`https://tradex254.vercel.app/api/demo/bridge`. Configure these environment
-variables on the Tradex Vercel project:
+The dedicated bridge project provides the shared serverless endpoint at
+`https://meta-trader-5-bridge-api-uud8.vercel.app/api/demo/bridge`. Configure these
+environment variables on the `meta-trader-5-bridge-api-uud8` Vercel project:
 
 - `SUPABASE_URL`
 - `SUPABASE_SECRET_KEY` (or legacy `SUPABASE_SERVICE_ROLE_KEY`)
 - `ALLOWED_ORIGINS`
 
 Run `Tradex/supabase/schema.sql` once in the Supabase SQL Editor. Set `ALLOWED_ORIGINS`
-to `https://tradex254.vercel.app`, the exact production origins for PipLab and
-DerivNext, and `http://localhost:8080` for local DerivNext testing (comma-separated,
-no trailing slash), then redeploy Tradex.
+to `https://meta-trader-5-nine.vercel.app,https://deriv578.vercel.app` and redeploy
+the bridge project.
 The bridge is public and accepts simulated demo-balance updates without sign-in;
 `ALLOWED_ORIGINS` is browser CORS, not authentication. Use this only for simulated
 data, never live-account data or credentials. Keep `SUPABASE_SERVICE_ROLE_KEY` only
 in Vercel server-side environment variables. For new Supabase keys, use the
 `sb_secret_...` key as `SUPABASE_SECRET_KEY`; never use the publishable key here.
 
-PipLab defaults to the hosted Tradex endpoint. If `EXPO_PUBLIC_DEMO_BRIDGE_URL` is
-already set in PipLab's Vercel project, update it to
-`https://tradex254.vercel.app/api/demo/bridge` and redeploy PipLab. DerivNext's
-trusted bridge origin defaults to `https://tradex254.vercel.app`. Local HTTP
+PipLab and DerivNext use `EXPO_PUBLIC_DEMO_BRIDGE_URL` when set. Set it in both
+projects to `https://meta-trader-5-bridge-api-uud8.vercel.app/api/demo/bridge` and
+redeploy both apps. The source defaults to the same hosted bridge. Local HTTP
 development in PipLab continues to use the LAN bridge unless the environment variable
 overrides it.
 The PipLab Vercel configuration builds the Expo web export into `dist`.
