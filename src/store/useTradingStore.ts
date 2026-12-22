@@ -39,7 +39,7 @@ interface Actions {
   setDemoBotEnabled: (enabled: boolean) => void;
   setDemoBotDurationSeconds: (seconds: number) => void;
   setDemoBotRiskState: (day: string, startBalance: number, stopped: boolean) => void;
-  settleDemoBotPosition: (id: number, won: boolean) => string | null;
+  settleDemoBotPosition: (id: number) => string | null;
   restoreBalanceFromTradex: (balance: number, updatedAt: number) => void;
   setTradexLogin: (login: string) => void;
   toggleSymbol: (s: SymbolName) => void;
@@ -111,17 +111,17 @@ export const useTradingStore = create<TradingStore>()(
           if (!Number.isFinite(demoBotDayStartBalance) || demoBotDayStartBalance < 0) return;
           set({ demoBotRiskDay, demoBotDayStartBalance, demoBotStoppedToday });
         },
-        settleDemoBotPosition: (id, won) => {
+        settleDemoBotPosition: (id) => {
           const state = get();
           const position = state.positions.find((item) => item.id === id && item.demoBot);
           if (!position) return 'Auto bot position is no longer open';
           const marketQuotes = quotes();
-          const closePrice = getDemoBotSettlementPrice(position.side, position.openPrice, won);
+          const closePrice = getDemoBotSettlementPrice(position.side, position.openPrice);
           const settlementQuotes = {
             ...marketQuotes,
             [position.symbol]: { ...marketQuotes[position.symbol], bid: closePrice, ask: closePrice },
           };
-          const result = engine.closePosition(state, settlementQuotes, id, Date.now(), won ? 'tp' : 'sl');
+          const result = engine.closePosition(state, settlementQuotes, id, Date.now(), 'tp');
           if (!result.ok) return result.error;
           set({
             ...result.state,

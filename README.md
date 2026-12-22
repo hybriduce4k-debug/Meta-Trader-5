@@ -32,7 +32,7 @@ positions and history remain separate because the apps simulate different produc
 ## Hosted demo sync (Vercel + Supabase)
 
 The hosted Tradex project provides the shared serverless endpoint at
-`https://tradex-43rk.vercel.app/api/demo/bridge`. Configure these environment
+`https://tradex254.vercel.app/api/demo/bridge`. Configure these environment
 variables on the Tradex Vercel project:
 
 - `SUPABASE_URL`
@@ -40,8 +40,9 @@ variables on the Tradex Vercel project:
 - `ALLOWED_ORIGINS`
 
 Run `Tradex/supabase/schema.sql` once in the Supabase SQL Editor. Set `ALLOWED_ORIGINS`
-to `https://tradex-43rk.vercel.app`, `https://meta-trader-5-ifnyx.vercel.app`, and
-`http://localhost:8080` (comma-separated, no trailing slash), then redeploy Tradex.
+to `https://tradex254.vercel.app`, the exact production origins for PipLab and
+DerivNext, and `http://localhost:8080` for local DerivNext testing (comma-separated,
+no trailing slash), then redeploy Tradex.
 The bridge is public and accepts simulated demo-balance updates without sign-in;
 `ALLOWED_ORIGINS` is browser CORS, not authentication. Use this only for simulated
 data, never live-account data or credentials. Keep `SUPABASE_SERVICE_ROLE_KEY` only
@@ -50,8 +51,8 @@ in Vercel server-side environment variables. For new Supabase keys, use the
 
 PipLab defaults to the hosted Tradex endpoint. If `EXPO_PUBLIC_DEMO_BRIDGE_URL` is
 already set in PipLab's Vercel project, update it to
-`https://tradex-43rk.vercel.app/api/demo/bridge` and redeploy PipLab. DerivNext's
-trusted bridge origin is set to `https://tradex-43rk.vercel.app`. Local HTTP
+`https://tradex254.vercel.app/api/demo/bridge` and redeploy PipLab. DerivNext's
+trusted bridge origin defaults to `https://tradex254.vercel.app`. Local HTTP
 development in PipLab continues to use the LAN bridge unless the environment variable
 overrides it.
 The PipLab Vercel configuration builds the Expo web export into `dist`.
@@ -64,12 +65,12 @@ it is not a multi-user account service and does not connect to live brokers or r
 The synthetic bot starts automatically when PipLab opens; it has no controls on
 the Trade screen. It trades 0.01 lots on XAUUSD, opening up to three concurrent
 positions one second apart, with a 10-second duration per position. For
-demonstration only, outcomes follow a repeating
-four-win/one-loss cycle: each synthetic win adds $1.50 and each synthetic loss
-subtracts $1.00 from the virtual balance. This scripted 80% demo profile is not
-market-driven and does not predict real trading results. The bot pauses new
-entries if marked-to-market equity falls 1% below that day's starting balance,
-but lets an open position settle. Synthetic results appear in Trade history.
+demonstration only, every bot trade settles for a simulated $1.50 profit, and
+open bot P/L is floored at zero. Manual trades remain market-based. This
+guaranteed-profit simulation is not market-driven and does not predict real
+trading results. The bot pauses new entries if marked-to-market equity falls 1%
+below that day's starting balance, but lets an open position settle. Synthetic
+results appear in Trade history; previously recorded results are unchanged.
 
 The initial virtual deposit is $500. Existing PipLab balances are reset to $500
 once on upgrade; open positions, trade history, and the bot's cycle progress are

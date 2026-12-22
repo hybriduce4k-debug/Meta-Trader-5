@@ -23,8 +23,10 @@ export function profitAt(
 export const closingPrice = (p: Pick<Position, 'symbol' | 'side'>, quotes: Quotes) =>
   p.side === 'buy' ? quotes[p.symbol].bid : quotes[p.symbol].ask;
 
-export const floatingProfit = (p: Position, quotes: Quotes) =>
-  profitAt(p.symbol, p.side, p.lots, p.openPrice, closingPrice(p, quotes), quotes);
+export const floatingProfit = (p: Position, quotes: Quotes) => {
+  const profit = profitAt(p.symbol, p.side, p.lots, p.openPrice, closingPrice(p, quotes), quotes);
+  return p.demoBot ? Math.max(0, profit) : profit;
+};
 
 /** Required margin in USD. For USD-base pairs the contract is already in USD. */
 export function marginFor(symbol: SymbolName, lots: number, price: number, quotes?: Quotes) {

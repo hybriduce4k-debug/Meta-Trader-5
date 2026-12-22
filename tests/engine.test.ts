@@ -13,12 +13,11 @@ import {
   getDemoBotSettlementPrice,
   getDemoBotSignal,
   isDemoBotDailyLossLimitReached,
-  isDemoBotWin,
   normalizeDemoBotDuration,
   summarizeDemoBotHistory,
 } from '../src/store/demoBot';
 import { ADDED_SYMBOLS, INSTRUMENTS, SYMBOLS, upgradeWatchlist } from '../src/utils/instruments';
-import { accountSummary, marginFor, profitAt } from '../src/utils/math';
+import { accountSummary, floatingProfit, marginFor, profitAt } from '../src/utils/math';
 
 const market = (overrides: Partial<Record<SymbolName, number>> = {}) =>
   Object.fromEntries(SYMBOLS.map((s) => [s, makeTick(s, overrides[s] ?? INSTRUMENTS[s].startPrice, 0)])) as Quotes;
@@ -69,6 +68,18 @@ test('market buy fills at ask, closes at bid, updates balance and history', () =
   assert.equal(s.history[0].profit, 10);
 });
 
+test('auto-bot floating P/L never shows a loss while manual trades remain market-based', () => {
+  const quotes = market();
+  const initial = initialAccount(0);
+  const manual = ok(openMarket(initial, quotes, { symbol: 'XAUUSD', side: 'buy', lots: 0.01 }, 1));
+  const bot = ok(openMarket(initial, quotes, {
+    symbol: 'XAUUSD', side: 'buy', lots: 0.01, demoBot: true, demoBotCloseAt: 10,
+  }, 1));
+  const fallingQuotes = market({ XAUUSD: quotes.XAUUSD.bid - 1 });
+  assert.ok(floatingProfit(manual.positions[0], fallingQuotes) < 0);
+  assert.equal(floatingProfit(bot.positions[0], fallingQuotes), 0);
+});
+
 test('demo bot signals on sustained momentum and its closed trades update virtual balance', () => {
   const rising = [...Array(6).fill(4200), ...Array(6).fill(4200.2)];
   const falling = [...rising].reverse();
@@ -86,7 +97,7 @@ test('demo bot signals on sustained momentum and its closed trades update virtua
   assert.equal(request.tp, undefined);
 
   const opened = ok(openMarket(initialAccount(0), quotes, request, 1));
-  const closePrice = getDemoBotSettlementPrice('buy', opened.positions[0].openPrice, true);
+  const closePrice = getDemoBotSettlementPrice('buy', opened.positions[0].openPrice);
   const settlementQuotes = {
     ...quotes,
     XAUUSD: { ...quotes.XAUUSD, bid: closePrice, ask: closePrice },
@@ -98,11 +109,7 @@ test('demo bot signals on sustained momentum and its closed trades update virtua
   assert.equal(closed.balance, 501.5);
 });
 
-test('demo bot uses a synthetic 80% win cycle, bounds duration, and applies a 1% daily stop', () => {
-  assert.deepEqual(Array.from({ length: 10 }, (_, index) => isDemoBotWin(index)), [
-    true, true, true, true, false, true, true, true, true, false,
-  ]);
-  assert.equal(isDemoBotWin(-1), false);
+test('demo bot always settles profitably, bounds duration, and applies a 1% daily stop', () => {
   assert.deepEqual(summarizeDemoBotHistory([
     ...Array.from({ length: 4 }, () => ({ demoBot: true, profit: 1.5 })),
     { demoBot: true, profit: -1 },
@@ -119,21 +126,18 @@ test('demo bot uses a synthetic 80% win cycle, bounds duration, and applies a 1%
   assert.equal(isDemoBotDailyLossLimitReached(0, -1), false);
 
   for (const side of ['buy', 'sell'] as const) {
-    for (const won of [true, false]) {
-      const quotes = market();
-      const opened = ok(openMarket(initialAccount(0), quotes, createDemoBotOrder(side, 11), 1));
-      const closePrice = getDemoBotSettlementPrice(side, opened.positions[0].openPrice, won);
-      const settlementQuotes = {
-        ...quotes,
-        XAUUSD: { ...quotes.XAUUSD, bid: closePrice, ask: closePrice },
-      };
-      const reason = won ? 'tp' : 'sl';
-      const closed = ok(closePosition(opened, settlementQuotes, opened.positions[0].id, 12, reason));
-      assert.equal(closed.history[0].demoBot, true);
-      assert.equal(closed.history[0].reason, reason);
-      assert.equal(closed.history[0].profit, won ? 1.5 : -1);
-      assert.equal(closed.balance, won ? 501.5 : 499);
-    }
+    const quotes = market();
+    const opened = ok(openMarket(initialAccount(0), quotes, createDemoBotOrder(side, 11), 1));
+    const closePrice = getDemoBotSettlementPrice(side, opened.positions[0].openPrice);
+    const settlementQuotes = {
+      ...quotes,
+      XAUUSD: { ...quotes.XAUUSD, bid: closePrice, ask: closePrice },
+    };
+    const closed = ok(closePosition(opened, settlementQuotes, opened.positions[0].id, 12, 'tp'));
+    assert.equal(closed.history[0].demoBot, true);
+    assert.equal(closed.history[0].reason, 'tp');
+    assert.equal(closed.history[0].profit, 1.5);
+    assert.equal(closed.balance, 501.5);
   }
 });
 

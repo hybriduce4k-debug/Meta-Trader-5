@@ -118,7 +118,7 @@ export function HistoryScreen() {
         style={[styles.botSummary, { backgroundColor: c.bg2, borderColor: c.border }]}
       >
         <View style={styles.botSummaryHeader}>
-          <Text style={[styles.botSummaryTitle, { color: c.text }]}>Auto bot · simulated 80% profile</Text>
+          <Text style={[styles.botSummaryTitle, { color: c.text }]}>Auto bot · guaranteed-profit simulation</Text>
           <Text style={[styles.botSummaryProfit, tabular, { color: botSummary.profit < 0 ? c.down : c.up }]}>
             {formatMoney(botSummary.profit)} USD
           </Text>
@@ -129,7 +129,7 @@ export function HistoryScreen() {
             : `${botSummary.closed} closed · ${botSummary.wins} wins · ${botSummary.losses} losses · ${botWinRate} recorded win rate`}
         </Text>
         <Text style={[styles.botSummaryDetail, { color: c.muted }]}>
-          Scripted 4 wins / 1 loss per cycle. Statistics follow the selected date and symbol filters.
+          Bot trades settle for a simulated $1.50 profit; open bot P/L never shows a loss. Manual trades remain market-based.
         </Text>
       </View>
 

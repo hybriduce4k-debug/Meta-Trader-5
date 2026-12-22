@@ -11,21 +11,13 @@ export const DEMO_BOT_CONFIG = {
   maxOpenPositions: 3,
   entryIntervalMs: 1_000,
   syntheticWinProfitUsd: 1.5,
-  syntheticLossUsd: 1,
   dailyLossLimitPercent: 0.01,
-  syntheticWinsPerCycle: 4,
-  syntheticTradesPerCycle: 5,
   defaultDurationSeconds: 10,
 } as const;
 
 export function normalizeDemoBotDuration(seconds: number): number {
   if (!Number.isFinite(seconds)) return DEMO_BOT_CONFIG.defaultDurationSeconds;
   return Math.min(60, Math.max(1, Math.round(seconds)));
-}
-
-export function isDemoBotWin(completedTrades: number): boolean {
-  if (!Number.isSafeInteger(completedTrades) || completedTrades < 0) return false;
-  return completedTrades % DEMO_BOT_CONFIG.syntheticTradesPerCycle < DEMO_BOT_CONFIG.syntheticWinsPerCycle;
 }
 
 export function summarizeDemoBotHistory(
@@ -84,13 +76,10 @@ export function createDemoBotOrder(side: Side, closeAt: number): OrderRequest & 
   };
 }
 
-export function getDemoBotSettlementPrice(side: Side, openPrice: number, won: boolean): number {
+export function getDemoBotSettlementPrice(side: Side, openPrice: number): number {
   const direction = side === 'buy' ? 1 : -1;
   const instrument = INSTRUMENTS[DEMO_BOT_CONFIG.symbol];
-  const resultUsd = won
-    ? DEMO_BOT_CONFIG.syntheticWinProfitUsd
-    : -DEMO_BOT_CONFIG.syntheticLossUsd;
-  const distance = resultUsd / (DEMO_BOT_CONFIG.lots * instrument.contractSize);
+  const distance = DEMO_BOT_CONFIG.syntheticWinProfitUsd / (DEMO_BOT_CONFIG.lots * instrument.contractSize);
   return round(
     openPrice + direction * distance,
     instrument.digits,

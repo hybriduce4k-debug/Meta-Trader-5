@@ -11,7 +11,6 @@ import {
   getDemoBotDayKey,
   getDemoBotSignal,
   isDemoBotDailyLossLimitReached,
-  isDemoBotWin,
 } from './demoBot';
 import { useUiStore } from './useUiStore';
 import { accountSummary } from '../utils/math';
@@ -58,10 +57,7 @@ export function useMarketEngine() {
       for (const position of botPositions) {
         if (typeof position.demoBotCloseAt === 'number' && now >= position.demoBotCloseAt) {
           const current = useTradingStore.getState();
-          const error = current.settleDemoBotPosition(
-            position.id,
-            isDemoBotWin(current.demoBotTradesCompleted),
-          );
+          const error = current.settleDemoBotPosition(position.id);
           if (error) useUiStore.getState().showToast(`Auto bot could not settle: ${error}`);
         }
       }
