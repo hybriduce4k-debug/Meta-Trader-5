@@ -27,7 +27,6 @@ export function ChartsScreen() {
   const [indicators, setIndicators] = useState({ sma20: false, ema50: false });
   const [picking, setPicking] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
-  const [oneClickTrading, setOneClickTrading] = useState(false);
   const [lots, setLots] = useState('0.01');
   const [drawingTool, setDrawingTool] = useState<ChartDrawingTool | null>(null);
   const [drawings, setDrawings] = useState<ChartDrawing[]>([]);
@@ -109,13 +108,43 @@ export function ChartsScreen() {
           color={drawingTool ? c.accent : c.text}
           onPress={() => setToolsOpen(true)}
         />
-        <IconButton
-          icon="swap-horizontal-outline"
-          label={oneClickTrading ? 'Disable one-click trading' : 'Enable one-click trading'}
-          color={oneClickTrading ? c.accent : c.text}
-          onPress={() => setOneClickTrading(!oneClickTrading)}
-        />
         <IconButton icon="add" label="New order" onPress={() => openOrder(symbol)} />
+      </View>
+      <View style={[styles.quickTrade, { borderColor: c.border, backgroundColor: c.bg }]}>
+        <Pressable onPress={() => quickTrade('sell')} style={[styles.quickAction, { backgroundColor: c.accent }]} accessibilityRole="button" accessibilityLabel="Sell at market">
+          <Text style={[styles.quickLabel, { color: '#fff' }]}>SELL</Text>
+          <Text style={[tabular, styles.quickPrice, { color: '#fff' }]}>{quote.bid.toFixed(digits)}</Text>
+        </Pressable>
+        <View style={[styles.volumeControl, { borderColor: c.border, backgroundColor: c.bg }]}>
+          <Pressable
+            onPress={() => setLots(Math.max(0.01, (parseNumber(lots) ?? 0.01) - 0.01).toFixed(2))}
+            style={styles.volumeStep}
+            accessibilityRole="button"
+            accessibilityLabel="Decrease lot size"
+          >
+            <Ionicons name="chevron-down" size={16} color={c.text} />
+          </Pressable>
+          <TextInput
+            value={lots}
+            onChangeText={setLots}
+            keyboardType="decimal-pad"
+            maxLength={6}
+            accessibilityLabel="One-click trade volume in lots"
+            style={[tabular, styles.volumeInput, { color: c.text }]}
+          />
+          <Pressable
+            onPress={() => setLots(Math.min(100, (parseNumber(lots) ?? 0.01) + 0.01).toFixed(2))}
+            style={styles.volumeStep}
+            accessibilityRole="button"
+            accessibilityLabel="Increase lot size"
+          >
+            <Ionicons name="chevron-up" size={16} color={c.text} />
+          </Pressable>
+        </View>
+        <Pressable onPress={() => quickTrade('buy')} style={[styles.quickAction, { backgroundColor: c.bg2 }]} accessibilityRole="button" accessibilityLabel="Buy at market">
+          <Text style={[styles.quickLabel, { color: c.text }]}>BUY</Text>
+          <Text style={[tabular, styles.quickPrice, { color: c.text }]}>{quote.ask.toFixed(digits)}</Text>
+        </Pressable>
       </View>
       <View style={[styles.frames, { borderColor: c.border }]}>
         {(Object.keys(TIMEFRAMES) as Timeframe[]).map((t) => (
@@ -124,44 +153,6 @@ export function ChartsScreen() {
           </Pressable>
         ))}
       </View>
-      {oneClickTrading && (
-        <View style={[styles.quickTrade, { borderColor: c.border, backgroundColor: c.bg2 }]}>
-          <Pressable onPress={() => quickTrade('sell')} style={[styles.quickAction, { backgroundColor: c.down }]} accessibilityRole="button" accessibilityLabel="Sell at market">
-            <Text style={styles.quickLabel}>SELL</Text>
-            <Text style={[tabular, styles.quickPrice]}>{quote.bid.toFixed(digits)}</Text>
-          </Pressable>
-          <View style={[styles.volumeControl, { borderColor: c.border }]}>
-            <Pressable
-              onPress={() => setLots(Math.max(0.01, (parseNumber(lots) ?? 0.01) - 0.01).toFixed(2))}
-              style={styles.volumeStep}
-              accessibilityRole="button"
-              accessibilityLabel="Decrease lot size"
-            >
-              <Ionicons name="chevron-down" size={16} color={c.text} />
-            </Pressable>
-            <TextInput
-              value={lots}
-              onChangeText={setLots}
-              keyboardType="decimal-pad"
-              maxLength={6}
-              accessibilityLabel="One-click trade volume in lots"
-              style={[tabular, styles.volumeInput, { color: c.text }]}
-            />
-            <Pressable
-              onPress={() => setLots(Math.min(100, (parseNumber(lots) ?? 0.01) + 0.01).toFixed(2))}
-              style={styles.volumeStep}
-              accessibilityRole="button"
-              accessibilityLabel="Increase lot size"
-            >
-              <Ionicons name="chevron-up" size={16} color={c.text} />
-            </Pressable>
-          </View>
-          <Pressable onPress={() => quickTrade('buy')} style={[styles.quickAction, { backgroundColor: c.accent }]} accessibilityRole="button" accessibilityLabel="Buy at market">
-            <Text style={styles.quickLabel}>BUY</Text>
-            <Text style={[tabular, styles.quickPrice]}>{quote.ask.toFixed(digits)}</Text>
-          </Pressable>
-        </View>
-      )}
       <View style={{ flex: 1 }}>
         <CandlestickChart
           candles={candles}
@@ -226,13 +217,13 @@ const styles = StyleSheet.create({
   toolbar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, minHeight: 54, borderBottomWidth: StyleSheet.hairlineWidth },
   frames: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth },
   frame: { flex: 1, alignItems: 'center', paddingVertical: 8, borderBottomWidth: 2, borderBottomColor: 'transparent' },
-  quickTrade: { flexDirection: 'row', alignItems: 'stretch', gap: 4, padding: 5, borderBottomWidth: StyleSheet.hairlineWidth },
-  quickAction: { flex: 1, justifyContent: 'center', alignItems: 'center', minHeight: 46, borderRadius: 4, paddingHorizontal: 4 },
-  quickLabel: { color: '#fff', fontSize: 11, fontWeight: '700' },
-  quickPrice: { color: '#fff', fontSize: 15, fontWeight: '700' },
-  volumeControl: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 4 },
-  volumeStep: { width: 26, height: 42, justifyContent: 'center', alignItems: 'center' },
-  volumeInput: { width: 48, textAlign: 'center', fontSize: 15, fontWeight: '700' },
+  quickTrade: { flexDirection: 'row', alignItems: 'stretch', borderBottomWidth: StyleSheet.hairlineWidth },
+  quickAction: { flex: 3, justifyContent: 'space-between', alignItems: 'stretch', minHeight: 52, paddingHorizontal: 7, paddingVertical: 3 },
+  quickLabel: { fontSize: 10, fontWeight: '600' },
+  quickPrice: { alignSelf: 'center', fontSize: 21, fontWeight: '700', lineHeight: 25 },
+  volumeControl: { flex: 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderLeftWidth: StyleSheet.hairlineWidth, borderRightWidth: StyleSheet.hairlineWidth },
+  volumeStep: { width: 36, height: 48, justifyContent: 'center', alignItems: 'center' },
+  volumeInput: { flex: 1, minWidth: 36, textAlign: 'center', fontSize: 15, fontWeight: '700' },
   chartInfo: { position: 'absolute', top: 4, left: 4, paddingHorizontal: 4, paddingVertical: 2 },
   indicatorLegend: { flexDirection: 'row', justifyContent: 'space-around', padding: 14 },
 });
