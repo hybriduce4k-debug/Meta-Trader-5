@@ -129,7 +129,7 @@ export function HistoryScreen() {
             : `${botSummary.closed} closed · ${botSummary.wins} wins · ${botSummary.losses} losses · ${botWinRate} recorded win rate`}
         </Text>
         <Text style={[styles.botSummaryDetail, { color: c.muted }]}>
-          Bot trades settle for a simulated $1.50 profit; open bot P/L never shows a loss. Manual trades remain market-based.
+          Bot trades settle for a simulated $0.25 profit; open bot P/L never shows a loss. Manual trades remain market-based.
         </Text>
       </View>
 

@@ -8,11 +8,11 @@ export const DEMO_BOT_CONFIG = {
   lots: 0.01,
   lookbackTicks: 12,
   signalThreshold: 0.15,
-  maxOpenPositions: 3,
-  entryIntervalMs: 1_000,
-  syntheticWinProfitUsd: 1.5,
+  maxOpenPositions: 1,
+  entryIntervalMs: 30_000,
+  syntheticWinProfitUsd: 0.25,
   dailyLossLimitPercent: 0.01,
-  defaultDurationSeconds: 10,
+  defaultDurationSeconds: 30,
 } as const;
 
 export function normalizeDemoBotDuration(seconds: number): number {

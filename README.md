@@ -62,10 +62,10 @@ it is not a multi-user account service and does not connect to live brokers or r
 
 ## Simulated auto-trading bot
 
-The synthetic bot starts automatically when PipLab opens; it has no controls on
-the Trade screen. It trades 0.01 lots on XAUUSD, opening up to three concurrent
-positions one second apart, with a 10-second duration per position. For
-demonstration only, every bot trade settles for a simulated $1.50 profit, and
+The auto bot is off by default. Start or stop it from the navigation drawer.
+It trades 0.01 lots on XAUUSD, with at most one open position and a 30-second
+duration. For demonstration only, each completed bot trade settles for a
+simulated $0.25 profit (about $0.50 per minute while continuously running);
 open bot P/L is floored at zero. Manual trades remain market-based. This
 guaranteed-profit simulation is not market-driven and does not predict real
 trading results. The bot pauses new entries if marked-to-market equity falls 1%

@@ -81,6 +81,11 @@ test('auto-bot floating P/L never shows a loss while manual trades remain market
 });
 
 test('demo bot signals on sustained momentum and its closed trades update virtual balance', () => {
+  const maxProfitPerMinute = DEMO_BOT_CONFIG.syntheticWinProfitUsd
+    * 60 / DEMO_BOT_CONFIG.defaultDurationSeconds;
+  assert.equal(DEMO_BOT_CONFIG.maxOpenPositions, 1);
+  assert.ok(maxProfitPerMinute <= 0.5, `demo bot rate ${maxProfitPerMinute} exceeds $0.50/minute`);
+
   const rising = [...Array(6).fill(4200), ...Array(6).fill(4200.2)];
   const falling = [...rising].reverse();
   assert.equal(getDemoBotSignal(rising.slice(0, -1)), null);
@@ -105,16 +110,16 @@ test('demo bot signals on sustained momentum and its closed trades update virtua
   const closed = ok(closePosition(opened, settlementQuotes, opened.positions[0].id, 12, 'tp'));
   assert.equal(closed.history[0].demoBot, true);
   assert.equal(closed.history[0].reason, 'tp');
-  assert.equal(closed.history[0].profit, 1.5);
-  assert.equal(closed.balance, 501.5);
+  assert.equal(closed.history[0].profit, DEMO_BOT_CONFIG.syntheticWinProfitUsd);
+  assert.equal(closed.balance, 500 + DEMO_BOT_CONFIG.syntheticWinProfitUsd);
 });
 
 test('demo bot always settles profitably, bounds duration, and applies a 1% daily stop', () => {
   assert.deepEqual(summarizeDemoBotHistory([
-    ...Array.from({ length: 4 }, () => ({ demoBot: true, profit: 1.5 })),
+    ...Array.from({ length: 4 }, () => ({ demoBot: true, profit: DEMO_BOT_CONFIG.syntheticWinProfitUsd })),
     { demoBot: true, profit: -1 },
     { demoBot: false, profit: 100 },
-  ]), { closed: 5, wins: 4, losses: 1, winRate: 80, profit: 5 });
+  ]), { closed: 5, wins: 4, losses: 1, winRate: 80, profit: 0 });
   assert.equal(summarizeDemoBotHistory([]).winRate, null);
   assert.equal(normalizeDemoBotDuration(1), 1);
   assert.equal(normalizeDemoBotDuration(20.6), 21);
@@ -136,8 +141,8 @@ test('demo bot always settles profitably, bounds duration, and applies a 1% dail
     const closed = ok(closePosition(opened, settlementQuotes, opened.positions[0].id, 12, 'tp'));
     assert.equal(closed.history[0].demoBot, true);
     assert.equal(closed.history[0].reason, 'tp');
-    assert.equal(closed.history[0].profit, 1.5);
-    assert.equal(closed.balance, 501.5);
+    assert.equal(closed.history[0].profit, DEMO_BOT_CONFIG.syntheticWinProfitUsd);
+    assert.equal(closed.balance, 500 + DEMO_BOT_CONFIG.syntheticWinProfitUsd);
   }
 });
 

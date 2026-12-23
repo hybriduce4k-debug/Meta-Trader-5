@@ -63,7 +63,7 @@ export const useTradingStore = create<TradingStore>()(
         ...engine.initialAccount(Date.now()),
         dark: false,
         advancedQuotes: true,
-        demoBotEnabled: true,
+        demoBotEnabled: false,
         demoBotDurationSeconds: DEMO_BOT_CONFIG.defaultDurationSeconds,
         demoBotTradesCompleted: 0,
         demoBotRiskDay: '',
@@ -153,7 +153,7 @@ export const useTradingStore = create<TradingStore>()(
         resetAccount: () => set({
           ...engine.initialAccount(Date.now()),
           balanceUpdatedAt: Date.now(),
-          demoBotEnabled: true,
+          demoBotEnabled: false,
           demoBotTradesCompleted: 0,
           demoBotRiskDay: '',
           demoBotDayStartBalance: INITIAL_DEPOSIT,
@@ -164,7 +164,7 @@ export const useTradingStore = create<TradingStore>()(
     {
       name: 'piplab-account-v1',
       storage: createJSONStorage(() => AsyncStorage),
-      version: 7,
+      version: 8,
       migrate: (persistedState, version) => {
         const persisted = persistedState as Partial<TradingStore>;
         const resetBalance = version < 7;
@@ -176,7 +176,7 @@ export const useTradingStore = create<TradingStore>()(
         const tradexLogin = typeof persisted.tradexLogin === 'string' && /^\d{1,20}$/.test(persisted.tradexLogin)
           ? persisted.tradexLogin
           : null;
-        const demoBotEnabled = true;
+        const demoBotEnabled = version < 8 ? false : persisted.demoBotEnabled === true;
         const demoBotTradesCompleted = Number.isSafeInteger(persisted.demoBotTradesCompleted)
           && persisted.demoBotTradesCompleted! >= 0
           ? persisted.demoBotTradesCompleted!
