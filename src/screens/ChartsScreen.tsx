@@ -10,15 +10,19 @@ import { useTradingStore } from '../store/useTradingStore';
 import { useUiStore } from '../store/useUiStore';
 import { tabular, useColors } from '../theme';
 import { INSTRUMENTS, SYMBOLS, TIMEFRAMES } from '../utils/instruments';
-import type { Timeframe } from '../types';
+import type { SymbolName, Timeframe } from '../types';
 import { parseNumber } from '../utils/format';
+
+const TILE_SYMBOLS: SymbolName[] = ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD'];
 
 export function ChartsScreen() {
   const c = useColors();
   const { chartSymbol: symbol, timeframe, setTimeframe, setChartSymbol, setDrawer } = useUiStore();
   const showToast = useUiStore((s) => s.showToast);
   const candles = useMarketStore((s) => s.candles[symbol][timeframe]);
+  const allCandles = useMarketStore((s) => s.candles);
   const quote = useMarketStore((s) => s.quotes[symbol]);
+  const allQuotes = useMarketStore((s) => s.quotes);
   const positions = useTradingStore((s) => s.positions);
   const orders = useTradingStore((s) => s.orders);
   const openMarket = useTradingStore((s) => s.openMarket);
@@ -27,10 +31,13 @@ export function ChartsScreen() {
   const [indicators, setIndicators] = useState({ sma20: false, ema50: false });
   const [picking, setPicking] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [oneClickPanelVisible, setOneClickPanelVisible] = useState(true);
+  const [tileMode, setTileMode] = useState(false);
   const [lots, setLots] = useState('0.01');
   const [drawingTool, setDrawingTool] = useState<ChartDrawingTool | null>(null);
   const [drawings, setDrawings] = useState<ChartDrawing[]>([]);
   const [trendStart, setTrendStart] = useState<ChartDrawingPoint | null>(null);
+  const tileSymbols = [symbol, ...TILE_SYMBOLS.filter((tileSymbol) => tileSymbol !== symbol)].slice(0, 4);
   const volume = parseNumber(lots) ?? 0;
   const { digits } = INSTRUMENTS[symbol];
 
@@ -108,44 +115,77 @@ export function ChartsScreen() {
           color={drawingTool ? c.accent : c.text}
           onPress={() => setToolsOpen(true)}
         />
+        <Pressable
+          onPress={() => setOneClickPanelVisible((visible) => !visible)}
+          accessibilityRole="button"
+          accessibilityLabel={oneClickPanelVisible ? 'Hide one-click trading panel' : 'Show one-click trading panel'}
+          accessibilityState={{ selected: oneClickPanelVisible }}
+          style={styles.toolbarGlyphButton}
+        >
+          <View style={styles.oneClickGlyph}>
+            <View style={[styles.oneClickCircle, styles.oneClickCircleLeft, { borderColor: c.accent }]} />
+            <View style={[styles.oneClickCircle, styles.oneClickCircleRight, { borderColor: c.down }]} />
+          </View>
+        </Pressable>
+        <Pressable
+          onPress={() => {
+            if (!tileMode) {
+              setCrosshair(false);
+              setDrawingTool(null);
+              setTrendStart(null);
+            }
+            setTileMode((enabled) => !enabled);
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={tileMode ? 'Show single chart' : 'Tile charts'}
+          accessibilityState={{ selected: tileMode }}
+          style={styles.toolbarGlyphButton}
+        >
+          <View style={styles.tileGlyph}>
+            <View style={[styles.tileBack, { borderColor: c.accent, backgroundColor: c.bg }]} />
+            <View style={[styles.tileFront, { borderColor: c.down, backgroundColor: c.bg }]} />
+          </View>
+        </Pressable>
         <IconButton icon="add" label="New order" onPress={() => openOrder(symbol)} />
       </View>
-      <View style={[styles.quickTrade, { borderColor: c.border, backgroundColor: c.bg }]}>
-        <Pressable onPress={() => quickTrade('sell')} style={[styles.quickAction, { backgroundColor: c.accent }]} accessibilityRole="button" accessibilityLabel="Sell at market">
-          <Text style={[styles.quickLabel, { color: '#fff' }]}>SELL</Text>
-          <Text style={[tabular, styles.quickPrice, { color: '#fff' }]}>{quote.bid.toFixed(digits)}</Text>
-        </Pressable>
-        <View style={[styles.volumeControl, { borderColor: c.border, backgroundColor: c.bg }]}>
-          <Pressable
-            onPress={() => setLots(Math.max(0.01, (parseNumber(lots) ?? 0.01) - 0.01).toFixed(2))}
-            style={styles.volumeStep}
-            accessibilityRole="button"
-            accessibilityLabel="Decrease lot size"
-          >
-            <Ionicons name="chevron-down" size={16} color={c.text} />
+      {oneClickPanelVisible && (
+        <View style={[styles.quickTrade, { borderColor: c.border, backgroundColor: c.bg }]}>
+          <Pressable onPress={() => quickTrade('sell')} style={[styles.quickAction, { backgroundColor: c.down }]} accessibilityRole="button" accessibilityLabel="Sell at market">
+            <Text style={[styles.quickLabel, { color: '#fff' }]}>SELL</Text>
+            <Text style={[tabular, styles.quickPrice, { color: '#fff' }]}>{quote.bid.toFixed(digits)}</Text>
           </Pressable>
-          <TextInput
-            value={lots}
-            onChangeText={setLots}
-            keyboardType="decimal-pad"
-            maxLength={6}
-            accessibilityLabel="One-click trade volume in lots"
-            style={[tabular, styles.volumeInput, { color: c.text }]}
-          />
-          <Pressable
-            onPress={() => setLots(Math.min(100, (parseNumber(lots) ?? 0.01) + 0.01).toFixed(2))}
-            style={styles.volumeStep}
-            accessibilityRole="button"
-            accessibilityLabel="Increase lot size"
-          >
-            <Ionicons name="chevron-up" size={16} color={c.text} />
+          <View style={[styles.volumeControl, { borderColor: c.border, backgroundColor: c.bg }]}>
+            <Pressable
+              onPress={() => setLots(Math.max(0.01, (parseNumber(lots) ?? 0.01) - 0.01).toFixed(2))}
+              style={styles.volumeStep}
+              accessibilityRole="button"
+              accessibilityLabel="Decrease lot size"
+            >
+              <Ionicons name="chevron-down" size={16} color={c.text} />
+            </Pressable>
+            <TextInput
+              value={lots}
+              onChangeText={setLots}
+              keyboardType="decimal-pad"
+              maxLength={6}
+              accessibilityLabel="One-click trade volume in lots"
+              style={[tabular, styles.volumeInput, { color: c.text }]}
+            />
+            <Pressable
+              onPress={() => setLots(Math.min(100, (parseNumber(lots) ?? 0.01) + 0.01).toFixed(2))}
+              style={styles.volumeStep}
+              accessibilityRole="button"
+              accessibilityLabel="Increase lot size"
+            >
+              <Ionicons name="chevron-up" size={16} color={c.text} />
+            </Pressable>
+          </View>
+          <Pressable onPress={() => quickTrade('buy')} style={[styles.quickAction, { backgroundColor: c.accent }]} accessibilityRole="button" accessibilityLabel="Buy at market">
+            <Text style={[styles.quickLabel, { color: '#fff' }]}>BUY</Text>
+            <Text style={[tabular, styles.quickPrice, { color: '#fff' }]}>{quote.ask.toFixed(digits)}</Text>
           </Pressable>
         </View>
-        <Pressable onPress={() => quickTrade('buy')} style={[styles.quickAction, { backgroundColor: c.bg2 }]} accessibilityRole="button" accessibilityLabel="Buy at market">
-          <Text style={[styles.quickLabel, { color: c.text }]}>BUY</Text>
-          <Text style={[tabular, styles.quickPrice, { color: c.text }]}>{quote.ask.toFixed(digits)}</Text>
-        </Pressable>
-      </View>
+      )}
       <View style={[styles.frames, { borderColor: c.border }]}>
         {(Object.keys(TIMEFRAMES) as Timeframe[]).map((t) => (
           <Pressable key={t} onPress={() => setTimeframe(t)} style={[styles.frame, t === timeframe && { borderBottomColor: c.accent }]}>
@@ -154,22 +194,57 @@ export function ChartsScreen() {
         ))}
       </View>
       <View style={{ flex: 1 }}>
-        <CandlestickChart
-          candles={candles}
-          quote={quote}
-          digits={digits}
-          positions={positions.filter((p) => p.symbol === symbol)}
-          orders={orders.filter((o) => o.symbol === symbol)}
-          indicators={indicators}
-          crosshair={crosshair}
-          drawingTool={drawingTool}
-          drawings={drawings}
-          onDrawingPoint={addDrawingPoint}
-        />
-        <View pointerEvents="none" style={[styles.chartInfo, { backgroundColor: c.bg }]}>
-          <Text style={{ color: c.text, fontSize: 11, fontWeight: '700' }}>{symbol} · {timeframe}</Text>
-          <Text style={{ color: c.muted, fontSize: 10 }}>{INSTRUMENTS[symbol].description} · simulated</Text>
-        </View>
+        {tileMode ? (
+          <View style={styles.tileGrid}>
+            {tileSymbols.map((tileSymbol) => (
+              <Pressable
+                key={tileSymbol}
+                onPress={() => {
+                  setChartSymbol(tileSymbol);
+                  setTileMode(false);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`Open ${tileSymbol} chart`}
+                style={[styles.tileChart, { borderColor: c.border }]}
+              >
+                <CandlestickChart
+                  candles={allCandles[tileSymbol][timeframe]}
+                  quote={allQuotes[tileSymbol]}
+                  digits={INSTRUMENTS[tileSymbol].digits}
+                  positions={positions.filter((position) => position.symbol === tileSymbol)}
+                  orders={orders.filter((order) => order.symbol === tileSymbol)}
+                  indicators={indicators}
+                  crosshair={false}
+                  drawingTool={null}
+                  drawings={[]}
+                  onDrawingPoint={addDrawingPoint}
+                />
+                <View pointerEvents="none" style={[styles.tileInfo, { backgroundColor: c.bg }]}>
+                  <Text style={{ color: c.text, fontSize: 10, fontWeight: '700' }}>{tileSymbol} · {timeframe}</Text>
+                </View>
+              </Pressable>
+            ))}
+          </View>
+        ) : (
+          <>
+            <CandlestickChart
+              candles={candles}
+              quote={quote}
+              digits={digits}
+              positions={positions.filter((p) => p.symbol === symbol)}
+              orders={orders.filter((o) => o.symbol === symbol)}
+              indicators={indicators}
+              crosshair={crosshair}
+              drawingTool={drawingTool}
+              drawings={drawings}
+              onDrawingPoint={addDrawingPoint}
+            />
+            <View pointerEvents="none" style={[styles.chartInfo, { backgroundColor: c.bg }]}>
+              <Text style={{ color: c.text, fontSize: 11, fontWeight: '700' }}>{symbol} · {timeframe}</Text>
+              <Text style={{ color: c.muted, fontSize: 10 }}>{INSTRUMENTS[symbol].description} · simulated</Text>
+            </View>
+          </>
+        )}
       </View>
       <Sheet visible={toolsOpen} onClose={() => setToolsOpen(false)} title="Chart drawing tools">
         <SheetItem label="Horizontal line" icon="remove-outline" onPress={() => selectDrawingTool('horizontal')} />
@@ -217,6 +292,14 @@ const styles = StyleSheet.create({
   toolbar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, minHeight: 54, borderBottomWidth: StyleSheet.hairlineWidth },
   frames: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth },
   frame: { flex: 1, alignItems: 'center', paddingVertical: 8, borderBottomWidth: 2, borderBottomColor: 'transparent' },
+  toolbarGlyphButton: { width: 40, height: 40, padding: 8, alignItems: 'center', justifyContent: 'center' },
+  oneClickGlyph: { width: 23, height: 18, position: 'relative' },
+  oneClickCircle: { position: 'absolute', top: 2, width: 14, height: 14, borderRadius: 7, borderWidth: 3 },
+  oneClickCircleLeft: { left: 1 },
+  oneClickCircleRight: { right: 1 },
+  tileGlyph: { width: 22, height: 18, position: 'relative' },
+  tileBack: { position: 'absolute', right: 1, bottom: 1, width: 16, height: 13, borderWidth: 2, borderRadius: 2 },
+  tileFront: { position: 'absolute', left: 1, top: 1, width: 13, height: 10, borderWidth: 2, borderRadius: 2 },
   quickTrade: { flexDirection: 'row', alignItems: 'stretch', borderBottomWidth: StyleSheet.hairlineWidth },
   quickAction: { flex: 3, justifyContent: 'space-between', alignItems: 'stretch', minHeight: 52, paddingHorizontal: 7, paddingVertical: 3 },
   quickLabel: { fontSize: 10, fontWeight: '600' },
@@ -224,6 +307,9 @@ const styles = StyleSheet.create({
   volumeControl: { flex: 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderLeftWidth: StyleSheet.hairlineWidth, borderRightWidth: StyleSheet.hairlineWidth },
   volumeStep: { width: 36, height: 48, justifyContent: 'center', alignItems: 'center' },
   volumeInput: { flex: 1, minWidth: 36, textAlign: 'center', fontSize: 15, fontWeight: '700' },
+  tileGrid: { flex: 1, flexDirection: 'row', flexWrap: 'wrap' },
+  tileChart: { width: '50%', height: '50%', borderWidth: StyleSheet.hairlineWidth, position: 'relative' },
+  tileInfo: { position: 'absolute', top: 4, left: 4, paddingHorizontal: 4, paddingVertical: 2 },
   chartInfo: { position: 'absolute', top: 4, left: 4, paddingHorizontal: 4, paddingVertical: 2 },
   indicatorLegend: { flexDirection: 'row', justifyContent: 'space-around', padding: 14 },
 });
