@@ -72,6 +72,14 @@ trading results. The bot pauses new entries if marked-to-market equity falls 1%
 below that day's starting balance, but lets an open position settle. Synthetic
 results appear in Trade history; previously recorded results are unchanged.
 
+## MT5-style chart controls
+
+The chart toolbar includes crosshair, indicators, drawing tools, and an
+opt-in one-click trading panel. The panel shows live simulated SELL quotes in
+red and BUY quotes in blue with an editable lot size. Horizontal, vertical,
+and trend lines can be added from the drawing tools menu. Mailbox remains
+available from the navigation drawer; the bottom tabs include Settings.
+
 The initial virtual deposit is $500. Existing PipLab balances are reset to $500
 once on upgrade; open positions, trade history, and the bot's cycle progress are
 preserved. When TradeX sync is connected, its linked Demo balance and simulated

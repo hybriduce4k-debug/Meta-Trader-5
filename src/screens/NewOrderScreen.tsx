@@ -102,14 +102,14 @@ export function NewOrderScreen() {
       <View style={{ flexDirection: 'row', paddingBottom: bottom }}>
         {type === 'market' ? (
           <>
-            <Action label="SELL" sub={quote.bid.toFixed(digits)} color="#EF4444" onPress={() => submit('sell')} />
-            <Action label="BUY" sub={quote.ask.toFixed(digits)} color="#2196F3" onPress={() => submit('buy')} />
+            <Action label="SELL" sub={quote.bid.toFixed(digits)} color={c.down} onPress={() => submit('sell')} />
+            <Action label="BUY" sub={quote.ask.toFixed(digits)} color={c.accent} onPress={() => submit('buy')} />
           </>
         ) : (
           <Action
             label={`PLACE ${ORDER_LABELS[type].toUpperCase()}`}
             sub="simulated pending order"
-            color={sideOf(type) === 'buy' ? '#2196F3' : '#EF4444'}
+            color={sideOf(type) === 'buy' ? c.accent : c.down}
             onPress={() => submit(sideOf(type))}
           />
         )}

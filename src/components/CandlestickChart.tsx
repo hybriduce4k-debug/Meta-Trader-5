@@ -11,6 +11,13 @@ const VISIBLE = 70;
 const AXIS_W = 64;
 const AXIS_H = 20;
 
+export type ChartDrawingTool = 'horizontal' | 'vertical' | 'trend';
+export interface ChartDrawingPoint { time: number; price: number }
+export type ChartDrawing =
+  | { kind: 'horizontal'; price: number }
+  | { kind: 'vertical'; time: number }
+  | { kind: 'trend'; start: ChartDrawingPoint; end: ChartDrawingPoint };
+
 interface Props {
   candles: Candle[];
   quote: SymbolTick;
@@ -19,11 +26,17 @@ interface Props {
   orders: Order[];
   indicators: { sma20: boolean; ema50: boolean };
   crosshair: boolean;
+  drawingTool: ChartDrawingTool | null;
+  drawings: ChartDrawing[];
+  onDrawingPoint: (point: ChartDrawingPoint) => void;
 }
 
 interface Level { price: number; color: string; label: string; dash?: string }
 
-export function CandlestickChart({ candles, quote, digits, positions, orders, indicators, crosshair }: Props) {
+export function CandlestickChart({
+  candles, quote, digits, positions, orders, indicators, crosshair,
+  drawingTool, drawings, onDrawingPoint,
+}: Props) {
   const c = useColors();
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [touch, setTouch] = useState<{ x: number; y: number } | null>(null);
@@ -61,7 +74,12 @@ export function CandlestickChart({ candles, quote, digits, positions, orders, in
       dash: '4 3',
     });
   });
-  for (const { price } of levels) {
+  const drawingPrices = drawings.flatMap((drawing) => {
+    if (drawing.kind === 'horizontal') return [drawing.price];
+    if (drawing.kind === 'trend') return [drawing.start.price, drawing.end.price];
+    return [];
+  });
+  for (const price of [...levels.map((level) => level.price), ...drawingPrices]) {
     if (price > min - range && price < max + range) {
       min = Math.min(min, price);
       max = Math.max(max, price);
@@ -75,10 +93,27 @@ export function CandlestickChart({ candles, quote, digits, positions, orders, in
   const step = plotW / VISIBLE;
   const x = (i: number) => i * step + step / 2;
   const inRange = (price: number) => price > min && price < max;
+  const xForTime = (time: number) => {
+    let closest = 0;
+    for (let i = 1; i < visible.length; i += 1) {
+      if (Math.abs(visible[i].time - time) < Math.abs(visible[closest].time - time)) closest = i;
+    }
+    return x(closest);
+  };
 
   const onTouch = (e: GestureResponderEvent) => {
     const { locationX, locationY } = e.nativeEvent;
-    setTouch({ x: Math.min(Math.max(locationX, 0), plotW - 1), y: Math.min(Math.max(locationY, 0), plotH) });
+    const touchX = Math.min(Math.max(locationX, 0), plotW - 1);
+    const touchY = Math.min(Math.max(locationY, 0), plotH);
+    if (drawingTool) {
+      const index = Math.min(Math.floor(touchX / step), visible.length - 1);
+      onDrawingPoint({
+        time: visible[index].time,
+        price: max - (touchY / plotH) * (max - min),
+      });
+      return;
+    }
+    setTouch({ x: touchX, y: touchY });
   };
 
   const index = crosshair && touch ? Math.min(Math.floor(touch.x / step), visible.length - 1) : -1;
@@ -127,6 +162,27 @@ export function CandlestickChart({ candles, quote, digits, positions, orders, in
             );
           })}
 
+          {drawings.map((drawing, i) => {
+            if (drawing.kind === 'horizontal') {
+              return <Line key={`drawing-${i}`} x1={0} x2={plotW} y1={y(drawing.price)} y2={y(drawing.price)} stroke={c.accent} strokeDasharray="5 3" strokeWidth={1.5} />;
+            }
+            if (drawing.kind === 'vertical') {
+              const xLine = xForTime(drawing.time);
+              return <Line key={`drawing-${i}`} x1={xLine} x2={xLine} y1={0} y2={plotH} stroke={c.accent} strokeDasharray="5 3" strokeWidth={1.5} />;
+            }
+            return (
+              <Line
+                key={`drawing-${i}`}
+                x1={xForTime(drawing.start.time)}
+                x2={xForTime(drawing.end.time)}
+                y1={y(drawing.start.price)}
+                y2={y(drawing.end.price)}
+                stroke={c.accent}
+                strokeWidth={1.5}
+              />
+            );
+          })}
+
           {overlays.map((o) => {
             let d = '';
             o.values.forEach((v, i) => {
@@ -172,18 +228,18 @@ export function CandlestickChart({ candles, quote, digits, positions, orders, in
       </View>
 
       {/* Transparent layer so touch coordinates are always relative to the chart. */}
-      {crosshair && (
+      {(crosshair || drawingTool) && (
         <View
           style={StyleSheet.absoluteFill}
           onStartShouldSetResponder={() => true}
           onMoveShouldSetResponder={() => true}
           onResponderTerminationRequest={() => false}
           onResponderGrant={onTouch}
-          onResponderMove={onTouch}
+          onResponderMove={drawingTool ? undefined : onTouch}
         />
       )}
     </View>
   );
 }
 
-const styles = StyleSheet.create({ legend: { position: 'absolute', left: 4, top: 4 } });
+const styles = StyleSheet.create({ legend: { position: 'absolute', left: 4, top: 40 } });
