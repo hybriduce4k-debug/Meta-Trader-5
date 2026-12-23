@@ -33,6 +33,7 @@ export function useMarketEngine() {
     let nextBotEntryAt = 0;
 
     const runDemoBot = () => {
+      if (!useUiStore.getState().demoBalanceSyncReady) return;
       const account = useTradingStore.getState();
       const market = useMarketStore.getState();
       const now = Date.now();

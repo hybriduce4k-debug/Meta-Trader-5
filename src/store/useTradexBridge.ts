@@ -33,13 +33,16 @@ export function useTradexBridge(ready: boolean) {
     const bridgeUrl = getBridgeUrl();
     if (!bridgeUrl) {
       console.warn('Set EXPO_PUBLIC_DEMO_BRIDGE_URL for hosted web sync, or start Expo with --lan for local sync.');
+      useUiStore.getState().setDemoBalanceSyncReady(true);
       return;
     }
     let active = true;
     let syncing = false;
+    let initialSyncFinished = false;
     let hasConnected = false;
     let hasShownOffline = false;
     let login = useTradingStore.getState().tradexLogin;
+    useUiStore.getState().setDemoBalanceSyncReady(false);
     const sync = async () => {
       if (syncing || !active) return;
       syncing = true;
@@ -108,6 +111,10 @@ export function useTradexBridge(ready: boolean) {
         }
       } finally {
         syncing = false;
+        if (!initialSyncFinished) {
+          initialSyncFinished = true;
+          useUiStore.getState().setDemoBalanceSyncReady(true);
+        }
       }
     };
 
