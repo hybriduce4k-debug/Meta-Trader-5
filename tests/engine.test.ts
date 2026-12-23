@@ -115,6 +115,14 @@ test('synthetic bot P/L stays floored while MT5-driven bot P/L follows market qu
   assert.ok(floatingProfit(liveBot.positions[0], fallingQuotes) < 0);
 });
 
+test('bot orders use the shared symbol and lot configuration', () => {
+  const order = createDemoBotOrder('sell', 10_000, true, 'EURUSD', 0.1);
+
+  assert.equal(order.symbol, 'EURUSD');
+  assert.equal(order.lots, 0.1);
+  assert.equal(getDemoBotSettlementPrice('buy', 1.1, 'EURUSD', 0.1), 1.10003);
+});
+
 test('demo bot signals on sustained momentum and its closed trades update virtual balance', () => {
   const maxProfitPerMinute = DEMO_BOT_CONFIG.syntheticWinProfitUsd
     * 60 / DEMO_BOT_CONFIG.defaultDurationSeconds;

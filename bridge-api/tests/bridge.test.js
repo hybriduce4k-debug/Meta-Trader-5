@@ -125,6 +125,67 @@ test("public bridge accepts balance updates without a Supabase session", async (
   });
 });
 
+test("public bridge persists a validated per-app trade snapshot", async () => {
+  setBridgeEnv();
+  let requestPayload;
+  const tradeSnapshot = {
+    updatedAt: 1_700_000_001_000,
+    positions: [{
+      id: 21, symbol: "EURUSD", side: "buy", lots: 0.1, openPrice: 1.08,
+      openTime: 1_700_000_000_000, swap: 0, commission: 0,
+      markPrice: 1.081, floatingProfit: 10, margin: 108,
+    }],
+    history: [{
+      id: 20, symbol: "EURUSD", side: "sell", lots: 0.1, openPrice: 1.08,
+      openTime: 1_700_000_000_000, closePrice: 1.079, closeTime: 1_700_000_001_000,
+      swap: 0, commission: 0, profit: 10, reason: "manual",
+    }],
+  };
+  globalThis.fetch = async (_url, options = {}) => {
+    requestPayload = JSON.parse(options.body);
+    return new Response(null, { status: 204 });
+  };
+  const response = makeResponse();
+
+  await handler({
+    method: "POST",
+    url: "/api/demo/bridge",
+    headers: {},
+    body: JSON.stringify({
+      accountKind: "demo", login: 12345, balance: 500, balanceUpdatedAt: 10,
+      tradeApp: "piplab", tradeSnapshot,
+    }),
+  }, response);
+
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(requestPayload.p_payload.tradeSnapshot, tradeSnapshot);
+  assert.equal(requestPayload.p_payload.tradeApp, "piplab");
+});
+
+test("public bridge rejects malformed trade snapshots before storage", async () => {
+  setBridgeEnv();
+  let fetchCalls = 0;
+  globalThis.fetch = async () => {
+    fetchCalls += 1;
+    throw new Error("Unexpected request");
+  };
+  const response = makeResponse();
+
+  await handler({
+    method: "POST",
+    url: "/api/demo/bridge",
+    headers: {},
+    body: JSON.stringify({
+      accountKind: "demo", login: 12345, balance: 500,
+      tradeApp: "unknown",
+      tradeSnapshot: { updatedAt: 1, positions: [], history: [] },
+    }),
+  }, response);
+
+  assert.equal(response.statusCode, 400);
+  assert.equal(fetchCalls, 0);
+});
+
 test("public bridge rejects requests from unlisted browser origins", async () => {
   setBridgeEnv();
   let fetchCalls = 0;

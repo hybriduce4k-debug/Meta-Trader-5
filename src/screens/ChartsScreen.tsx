@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
 import { Text, TextInput } from '../components/AppText';
@@ -230,10 +230,14 @@ export function ChartsScreen() {
       </View>
       {oneClickPanelVisible && (!liveMode || (feedStatus === 'connected' && availableSymbols.includes(symbol))) && (
         <View style={[styles.quickTrade, { borderColor: c.border, backgroundColor: c.bg }]}>
-          <Pressable onPress={() => quickTrade('sell')} style={[styles.quickAction, { backgroundColor: c.down }]} accessibilityRole="button" accessibilityLabel="Sell at market">
-            <Text style={[styles.quickLabel, { color: '#fff' }]}>SELL</Text>
-            <Text style={[tabular, styles.quickPrice, { color: '#fff' }]}>{quote.bid.toFixed(digits)}</Text>
-          </Pressable>
+          <QuickTradeButton
+            label="SELL"
+            price={quote.bid}
+            digits={digits}
+            color={c.down}
+            accessibilityLabel="Sell at market"
+            onPress={() => quickTrade('sell')}
+          />
           <View style={[styles.volumeControl, { borderColor: c.border, backgroundColor: c.bg }]}>
             <Pressable
               onPress={() => setLots(Math.max(0.01, (parseNumber(lots) ?? 0.01) - 0.01).toFixed(2))}
@@ -260,10 +264,14 @@ export function ChartsScreen() {
               <Ionicons name="chevron-up" size={16} color={c.text} />
             </Pressable>
           </View>
-          <Pressable onPress={() => quickTrade('buy')} style={[styles.quickAction, { backgroundColor: c.accent }]} accessibilityRole="button" accessibilityLabel="Buy at market">
-            <Text style={[styles.quickLabel, { color: '#fff' }]}>BUY</Text>
-            <Text style={[tabular, styles.quickPrice, { color: '#fff' }]}>{quote.ask.toFixed(digits)}</Text>
-          </Pressable>
+          <QuickTradeButton
+            label="BUY"
+            price={quote.ask}
+            digits={digits}
+            color={c.accent}
+            accessibilityLabel="Buy at market"
+            onPress={() => quickTrade('buy')}
+          />
         </View>
       )}
       {liveMode && (
@@ -386,6 +394,70 @@ export function ChartsScreen() {
   );
 }
 
+function QuickTradeButton({
+  label, price, digits, color, accessibilityLabel, onPress,
+}: {
+  label: string;
+  price: number;
+  digits: number;
+  color: string;
+  accessibilityLabel: string;
+  onPress: () => void;
+}) {
+  const formattedPrice = price.toFixed(digits);
+  const previousPrice = useRef(price);
+  const previousFormattedPrice = useRef(formattedPrice);
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [flashDirection, setFlashDirection] = useState<'up' | 'down' | null>(null);
+
+  useEffect(() => {
+    const direction = price > previousPrice.current ? 'up' : price < previousPrice.current ? 'down' : null;
+    const displayedPriceChanged = formattedPrice !== previousFormattedPrice.current;
+    previousPrice.current = price;
+    if (!displayedPriceChanged || !direction) return;
+
+    previousFormattedPrice.current = formattedPrice;
+    setFlashDirection(direction);
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+    flashTimer.current = setTimeout(() => {
+      flashTimer.current = null;
+      setFlashDirection(null);
+    }, 180);
+  }, [price, formattedPrice]);
+
+  useEffect(() => () => {
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+  }, []);
+
+  return (
+    <Pressable
+      onPress={onPress}
+      style={[styles.quickAction, { backgroundColor: color }]}
+      accessibilityRole="button"
+      accessibilityLabel={`${accessibilityLabel}, ${formattedPrice}`}
+    >
+      <Text style={[styles.quickLabel, { color: '#fff' }]}>{label}</Text>
+      <View style={styles.quickPriceLine}>
+        <View style={[
+          styles.quickPriceFlash,
+          flashDirection && {
+            backgroundColor: flashDirection === 'up' ? '#1D4ED8' : '#B91C1C',
+          },
+        ]}>
+          <Text style={[tabular, styles.quickPrice, { color: '#fff' }]}>{formattedPrice}</Text>
+          {flashDirection && (
+            <Ionicons
+              name={flashDirection === 'up' ? 'caret-up' : 'caret-down'}
+              size={12}
+              color="#fff"
+            />
+          )}
+        </View>
+      </View>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   toolbar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, minHeight: 54, borderBottomWidth: StyleSheet.hairlineWidth },
   timeframeButton: { width: 40, height: 44, justifyContent: 'center' },
@@ -402,6 +474,8 @@ const styles = StyleSheet.create({
   quickAction: { flex: 3, justifyContent: 'space-between', alignItems: 'stretch', minHeight: 52, paddingHorizontal: 7, paddingVertical: 3 },
   quickLabel: { fontSize: 10, fontWeight: '600' },
   quickPrice: { alignSelf: 'center', fontSize: 21, fontWeight: '700', lineHeight: 25 },
+  quickPriceLine: { alignItems: 'center', justifyContent: 'center', minHeight: 25 },
+  quickPriceFlash: { flexDirection: 'row', alignItems: 'center', gap: 2, borderRadius: 2, paddingHorizontal: 2 },
   volumeControl: { flex: 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderLeftWidth: StyleSheet.hairlineWidth, borderRightWidth: StyleSheet.hairlineWidth },
   volumeStep: { width: 36, height: 48, justifyContent: 'center', alignItems: 'center' },
   volumeInput: { flex: 1, minWidth: 36, textAlign: 'center', fontSize: 15, fontWeight: '700' },

@@ -9,9 +9,11 @@ import { afterSheetCloses, Button, Empty, IconButton, Screen, Sheet, SheetItem, 
 import { ORDER_LABELS } from '../store/engine';
 import { useMarketStore } from '../store/useMarketStore';
 import { useTradingStore } from '../store/useTradingStore';
+import { useSharedTradesStore } from '../store/sharedTrades';
 import { useUiStore } from '../store/useUiStore';
 import { fontFamily, tabular, useColors } from '../theme';
 import type { Order, Position } from '../types';
+import type { MirroredPosition } from '../store/sharedTrades';
 import { formatDateTime, formatMoney } from '../utils/format';
 import { INSTRUMENTS } from '../utils/instruments';
 import { closingPrice, floatingProfit } from '../utils/math';
@@ -19,6 +21,7 @@ import { closingPrice, floatingProfit } from '../utils/math';
 export function TradeScreen() {
   const c = useColors();
   const positions = useTradingStore((s) => s.positions);
+  const mirroredPositions = useSharedTradesStore((s) => s.positions);
   const orders = useTradingStore((s) => s.orders);
   const quotes = useMarketStore((s) => s.quotes);
   const close = useTradingStore((s) => s.closePosition);
@@ -53,7 +56,7 @@ export function TradeScreen() {
       <ScrollView>
         <AccountHeader />
         {section('Positions')}
-        {positions.length === 0 && <Empty text="No open positions. Tap + to place a simulated order." />}
+        {positions.length === 0 && mirroredPositions.length === 0 && <Empty text="No open positions. Tap + to place a simulated order." />}
         {positions.map((p) => (
           <PositionRow
             key={p.id}
@@ -64,6 +67,9 @@ export function TradeScreen() {
             onClose={() => { setCloseError(null); setConfirming(p); }}
             onModify={() => setModifying(p)}
           />
+        ))}
+        {mirroredPositions.map((position) => (
+          <MirroredPositionRow key={`${position.sourceApp}:${position.id}:${position.openTime}`} position={position} />
         ))}
         {orders.length > 0 && (
           <Pressable
@@ -120,6 +126,33 @@ export function TradeScreen() {
       </Sheet>
       <ModifyPositionSheet position={modifying} onClose={() => setModifying(null)} />
     </Screen>
+  );
+}
+
+function MirroredPositionRow({ position: p }: { position: MirroredPosition }) {
+  const c = useColors();
+  const { digits } = INSTRUMENTS[p.symbol];
+  const source = p.sourceApp === 'deriv' ? 'Deriv' : 'MT5';
+  return (
+    <View
+      accessibilityLabel={`${p.symbol} ${p.side} ${p.lots} lots, mirrored from ${source}, floating profit ${formatMoney(p.floatingProfit)}`}
+      style={[styles.row, { borderColor: c.border }]}
+    >
+      <View style={styles.line}>
+        <Text style={{ color: c.text, fontFamily: fontFamily.bold }}>
+          {p.symbol}, <Text style={{ color: p.side === 'buy' ? c.accent : c.down }}>{p.side} {p.lots.toFixed(2)}</Text>
+        </Text>
+        <Text style={[tabular, { fontFamily: fontFamily.bold, color: p.floatingProfit < 0 ? c.down : p.floatingProfit > 0 ? c.accent : c.muted }]}>
+          {formatMoney(p.floatingProfit)} USD
+        </Text>
+      </View>
+      <View style={styles.line}>
+        <Text style={[tabular, { color: c.muted, fontFamily: fontFamily.regular }]}>
+          {p.openPrice.toFixed(digits)} → {p.markPrice.toFixed(digits)}
+        </Text>
+        <Text style={{ color: c.muted, fontSize: 11, fontFamily: fontFamily.regular }}>{source} · mirrored</Text>
+      </View>
+    </View>
   );
 }
 

@@ -1,5 +1,5 @@
 import type { OrderRequest } from './engine';
-import type { HistoryDeal, Side } from '../types';
+import type { HistoryDeal, Side, SymbolName } from '../types';
 import { round } from '../utils/math';
 import { INSTRUMENTS } from '../utils/instruments';
 
@@ -62,26 +62,37 @@ export function getDemoBotSignal(bids: readonly number[]): Side | null {
   return null;
 }
 
-export function createDemoBotOrder(side: Side, closeAt: number, marketDriven = false): OrderRequest & {
+export function createDemoBotOrder(
+  side: Side,
+  closeAt: number,
+  marketDriven = false,
+  symbol: SymbolName = DEMO_BOT_CONFIG.symbol,
+  lots: number = DEMO_BOT_CONFIG.lots,
+): OrderRequest & {
   side: Side;
   demoBot: true;
   demoBotCloseAt: number;
   demoBotMarketDriven?: boolean;
 } {
   return {
-    symbol: DEMO_BOT_CONFIG.symbol,
+    symbol,
     side,
-    lots: DEMO_BOT_CONFIG.lots,
+    lots,
     demoBot: true,
     demoBotCloseAt: closeAt,
     ...(marketDriven ? { demoBotMarketDriven: true } : {}),
   };
 }
 
-export function getDemoBotSettlementPrice(side: Side, openPrice: number): number {
+export function getDemoBotSettlementPrice(
+  side: Side,
+  openPrice: number,
+  symbol: SymbolName = DEMO_BOT_CONFIG.symbol,
+  lots: number = DEMO_BOT_CONFIG.lots,
+): number {
   const direction = side === 'buy' ? 1 : -1;
-  const instrument = INSTRUMENTS[DEMO_BOT_CONFIG.symbol];
-  const distance = DEMO_BOT_CONFIG.syntheticWinProfitUsd / (DEMO_BOT_CONFIG.lots * instrument.contractSize);
+  const instrument = INSTRUMENTS[symbol];
+  const distance = DEMO_BOT_CONFIG.syntheticWinProfitUsd / (lots * instrument.contractSize);
   return round(
     openPrice + direction * distance,
     instrument.digits,

@@ -6,6 +6,7 @@ import { shouldRestoreTradexBalance } from './demoBalanceSync';
 import { useMarketStore } from './useMarketStore';
 import { useTradingStore } from './useTradingStore';
 import { useUiStore } from './useUiStore';
+import { createTradeSnapshot, TRADE_SYNC_APP, useSharedTradesStore } from './sharedTrades';
 
 const hostedBridgeUrl = 'https://meta-trader-5-bridge-api-uud8.vercel.app/api/demo/bridge';
 
@@ -59,7 +60,9 @@ export function useTradexBridge(ready: boolean) {
         if (!savedResponse.ok) throw new Error(`TradeX saved balance lookup failed (${savedResponse.status})`);
         const saved = await savedResponse.json() as {
           persisted: boolean; balance: number; balanceUpdatedAt?: number; updatedAt?: number;
+          tradeSnapshots?: unknown;
         };
+        useSharedTradesStore.getState().setFromBridge(saved.tradeSnapshots);
         const remoteUpdatedAt = Number.isFinite(saved.balanceUpdatedAt)
           ? saved.balanceUpdatedAt
           : Number.isFinite(saved.updatedAt) ? saved.updatedAt : undefined;
@@ -85,12 +88,16 @@ export function useTradexBridge(ready: boolean) {
             profit: summary.profit,
             positions: account.positions,
             pending: account.orders,
+            tradeApp: TRADE_SYNC_APP,
+            tradeSnapshot: createTradeSnapshot(account, market.quotes),
           }),
         });
         if (!response.ok) throw new Error(`TradeX balance update failed (${response.status})`);
         const synced = await response.json() as {
           balance?: number; balanceUpdatedAt?: number; updatedAt?: number;
+          tradeSnapshots?: unknown;
         };
+        useSharedTradesStore.getState().setFromBridge(synced.tradeSnapshots);
         const syncedUpdatedAt = Number.isFinite(synced.balanceUpdatedAt)
           ? synced.balanceUpdatedAt
           : Number.isFinite(synced.updatedAt) ? synced.updatedAt : undefined;
@@ -121,12 +128,26 @@ export function useTradexBridge(ready: boolean) {
     void sync();
     const timer = setInterval(() => { void sync(); }, 1500);
     const unsubscribeTrading = useTradingStore.subscribe((state, previous) => {
-      if (state.balanceUpdatedAt !== previous.balanceUpdatedAt) void sync();
+      if (state.balanceUpdatedAt !== previous.balanceUpdatedAt
+        || state.positions !== previous.positions
+        || state.history !== previous.history) void sync();
     });
+    const syncOnFocus = () => { void sync(); };
+    const syncWhenVisible = () => {
+      if (document.visibilityState === 'visible') void sync();
+    };
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.addEventListener('focus', syncOnFocus);
+      document.addEventListener('visibilitychange', syncWhenVisible);
+    }
     return () => {
       active = false;
       clearInterval(timer);
       unsubscribeTrading();
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        window.removeEventListener('focus', syncOnFocus);
+        document.removeEventListener('visibilitychange', syncWhenVisible);
+      }
     };
   }, [ready]);
 

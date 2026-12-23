@@ -30,6 +30,13 @@ declare
   incoming_version bigint;
   saved_version bigint;
   now_version bigint := floor(extract(epoch from clock_timestamp()) * 1000)::bigint;
+  trade_app text;
+  trade_snapshot jsonb;
+  trade_snapshots jsonb;
+  existing_trade_snapshot jsonb;
+  merged_history jsonb;
+  incoming_trade_version bigint;
+  existing_trade_version bigint;
 begin
   if p_login !~ '^[0-9]{1,20}$'
     or p_payload->>'accountKind' <> 'demo'
@@ -66,7 +73,7 @@ begin
     nullif(p_payload->>'balanceUpdatedAt', '')::bigint,
     now_version
   );
-  next_state := previous_state || p_payload;
+  next_state := previous_state || (p_payload - 'tradeApp' - 'tradeSnapshot');
 
   if incoming_version < previous_version then
     next_state := next_state || jsonb_build_object(
@@ -80,6 +87,53 @@ begin
       saved_version := greatest(previous_version, incoming_version);
     end if;
     next_state := next_state || jsonb_build_object('balanceUpdatedAt', saved_version);
+  end if;
+
+  if p_payload ? 'tradeApp' or p_payload ? 'tradeSnapshot' then
+    trade_app := p_payload->>'tradeApp';
+    trade_snapshot := p_payload->'tradeSnapshot';
+    if trade_app is null
+      or trade_app not in ('piplab', 'deriv')
+      or jsonb_typeof(trade_snapshot) is distinct from 'object'
+      or jsonb_typeof(trade_snapshot->'updatedAt') is distinct from 'number'
+      or (trade_snapshot->>'updatedAt')::numeric < 0
+      or (trade_snapshot->>'updatedAt')::numeric > 9007199254740991
+      or (trade_snapshot->>'updatedAt')::numeric <> trunc((trade_snapshot->>'updatedAt')::numeric)
+      or jsonb_typeof(trade_snapshot->'positions') is distinct from 'array'
+      or jsonb_typeof(trade_snapshot->'history') is distinct from 'array' then
+      raise exception 'Invalid shared trade snapshot';
+    end if;
+
+    trade_snapshots := coalesce(previous_state->'tradeSnapshots', '{}'::jsonb);
+    existing_trade_snapshot := coalesce(trade_snapshots->trade_app, '{}'::jsonb);
+    incoming_trade_version := (trade_snapshot->>'updatedAt')::bigint;
+    existing_trade_version := coalesce((existing_trade_snapshot->>'updatedAt')::bigint, 0);
+
+    select coalesce(jsonb_agg(recent.deal order by (recent.deal->>'closeTime')::bigint desc), '[]'::jsonb)
+    into merged_history
+    from (
+      select distinct_deals.deal
+      from (
+        select distinct on (deal->>'id', deal->>'openTime') deal
+        from jsonb_array_elements(
+          coalesce(existing_trade_snapshot->'history', '[]'::jsonb) || (trade_snapshot->'history')
+        ) as entries(deal)
+        order by deal->>'id', deal->>'openTime', (deal->>'closeTime')::bigint desc
+      ) as distinct_deals
+      order by (distinct_deals.deal->>'closeTime')::bigint desc
+      limit 2000
+    ) as recent;
+
+    existing_trade_snapshot := existing_trade_snapshot
+      || jsonb_build_object('history', merged_history);
+    if incoming_trade_version >= existing_trade_version then
+      existing_trade_snapshot := existing_trade_snapshot || jsonb_build_object(
+        'updatedAt', incoming_trade_version,
+        'positions', trade_snapshot->'positions'
+      );
+    end if;
+    trade_snapshots := trade_snapshots || jsonb_build_object(trade_app, existing_trade_snapshot);
+    next_state := next_state || jsonb_build_object('tradeSnapshots', trade_snapshots);
   end if;
 
   next_state := next_state || jsonb_build_object(

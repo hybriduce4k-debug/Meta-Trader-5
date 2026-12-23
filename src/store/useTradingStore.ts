@@ -4,6 +4,8 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import type { AccountState, PendingType, Side, SymbolName } from '../types';
 import { INITIAL_DEPOSIT, SYMBOLS, upgradeWatchlist } from '../utils/instruments';
 import * as engine from './engine';
+import type { BotControl, BotDirection } from './botControl';
+import { DEFAULT_BOT_CONTROL } from './botControl';
 import {
   DEMO_BOT_CONFIG,
   getDemoBotSettlementPrice,
@@ -18,6 +20,12 @@ interface Settings {
   advancedQuotes: boolean;
   marketDataMode: MarketDataMode;
   demoBotEnabled: boolean;
+  demoBotControlConnected: boolean;
+  demoBotSymbol: SymbolName;
+  demoBotLots: number;
+  demoBotMaxPositions: number;
+  demoBotDirection: BotDirection;
+  demoBotRestartId: number;
   demoBotDurationSeconds: number;
   demoBotTradesCompleted: number;
   demoBotRiskDay: string;
@@ -41,6 +49,8 @@ interface Actions {
   toggleAdvanced: () => void;
   setMarketDataMode: (mode: MarketDataMode) => void;
   setDemoBotEnabled: (enabled: boolean) => void;
+  applyDemoBotControl: (control: BotControl) => void;
+  setDemoBotControlConnected: (connected: boolean) => void;
   setDemoBotDurationSeconds: (seconds: number) => void;
   setDemoBotRiskState: (day: string, startBalance: number, stopped: boolean) => void;
   settleDemoBotPosition: (id: number) => string | null;
@@ -84,6 +94,12 @@ export const useTradingStore = create<TradingStore>()(
         advancedQuotes: true,
         marketDataMode: 'mt5',
         demoBotEnabled: false,
+        demoBotControlConnected: false,
+        demoBotSymbol: DEFAULT_BOT_CONTROL.symbol,
+        demoBotLots: DEFAULT_BOT_CONTROL.lots,
+        demoBotMaxPositions: DEFAULT_BOT_CONTROL.maxPositions,
+        demoBotDirection: DEFAULT_BOT_CONTROL.direction,
+        demoBotRestartId: 0,
         demoBotDurationSeconds: DEMO_BOT_CONFIG.defaultDurationSeconds,
         demoBotTradesCompleted: 0,
         demoBotRiskDay: '',
@@ -147,6 +163,17 @@ export const useTradingStore = create<TradingStore>()(
         toggleAdvanced: () => set({ advancedQuotes: !get().advancedQuotes }),
         setMarketDataMode: (marketDataMode) => set({ marketDataMode }),
         setDemoBotEnabled: (demoBotEnabled) => set({ demoBotEnabled }),
+        applyDemoBotControl: (control) => set({
+          demoBotEnabled: control.enabled,
+          demoBotControlConnected: true,
+          demoBotSymbol: control.symbol,
+          demoBotLots: control.lots,
+          demoBotMaxPositions: control.maxPositions,
+          demoBotDirection: control.direction,
+          demoBotDurationSeconds: normalizeDemoBotDuration(control.durationSeconds),
+          demoBotRestartId: control.restartId,
+        }),
+        setDemoBotControlConnected: (demoBotControlConnected) => set({ demoBotControlConnected }),
         setDemoBotDurationSeconds: (seconds) => set({ demoBotDurationSeconds: normalizeDemoBotDuration(seconds) }),
         setDemoBotRiskState: (demoBotRiskDay, demoBotDayStartBalance, demoBotStoppedToday) => {
           if (!Number.isFinite(demoBotDayStartBalance) || demoBotDayStartBalance < 0) return;
@@ -158,7 +185,7 @@ export const useTradingStore = create<TradingStore>()(
           if (!position) return 'Auto bot position is no longer open';
           if (position.demoBotMarketDriven) return 'This auto bot position must settle against its current market quote';
           const marketQuotes = quotes();
-          const closePrice = getDemoBotSettlementPrice(position.side, position.openPrice);
+          const closePrice = getDemoBotSettlementPrice(position.side, position.openPrice, position.symbol, position.lots);
           const settlementQuotes = {
             ...marketQuotes,
             [position.symbol]: { ...marketQuotes[position.symbol], bid: closePrice, ask: closePrice },
@@ -227,6 +254,13 @@ export const useTradingStore = create<TradingStore>()(
         resetAccount: () => set({
           ...engine.initialAccount(Date.now()),
           balanceUpdatedAt: Date.now(),
+          demoBotControlConnected: get().demoBotControlConnected,
+          demoBotSymbol: DEFAULT_BOT_CONTROL.symbol,
+          demoBotLots: DEFAULT_BOT_CONTROL.lots,
+          demoBotMaxPositions: DEFAULT_BOT_CONTROL.maxPositions,
+          demoBotDirection: DEFAULT_BOT_CONTROL.direction,
+          demoBotRestartId: 0,
+          demoBotDurationSeconds: DEFAULT_BOT_CONTROL.durationSeconds,
           demoBotEnabled: false,
           demoBotTradesCompleted: 0,
           demoBotRiskDay: '',
@@ -238,7 +272,7 @@ export const useTradingStore = create<TradingStore>()(
     {
       name: 'piplab-account-v1',
       storage: createJSONStorage(() => AsyncStorage),
-      version: 9,
+      version: 10,
       migrate: (persistedState, version) => {
         const persisted = persistedState as Partial<TradingStore>;
         const resetBalance = version < 7;
@@ -256,6 +290,20 @@ export const useTradingStore = create<TradingStore>()(
           && persisted.demoBotTradesCompleted! >= 0
           ? persisted.demoBotTradesCompleted!
           : 0;
+        const demoBotSymbol = SYMBOLS.includes(persisted.demoBotSymbol as SymbolName)
+          ? persisted.demoBotSymbol!
+          : DEFAULT_BOT_CONTROL.symbol;
+        const demoBotLots = typeof persisted.demoBotLots === 'number'
+          && Number.isFinite(persisted.demoBotLots) && persisted.demoBotLots >= 0.01 && persisted.demoBotLots <= 1
+          ? persisted.demoBotLots
+          : DEFAULT_BOT_CONTROL.lots;
+        const demoBotMaxPositions = Number.isInteger(persisted.demoBotMaxPositions)
+          && persisted.demoBotMaxPositions! >= 1 && persisted.demoBotMaxPositions! <= 4
+          ? persisted.demoBotMaxPositions!
+          : DEFAULT_BOT_CONTROL.maxPositions;
+        const demoBotDirection: BotDirection = ['auto', 'buy', 'sell'].includes(String(persisted.demoBotDirection))
+          ? persisted.demoBotDirection as BotDirection
+          : DEFAULT_BOT_CONTROL.direction;
         const demoBotDayStartBalance = resetBalance
           ? INITIAL_DEPOSIT
           : typeof persisted.demoBotDayStartBalance === 'number'
@@ -271,6 +319,12 @@ export const useTradingStore = create<TradingStore>()(
           tradexLogin,
           marketDataMode,
           demoBotEnabled,
+          demoBotControlConnected: false,
+          demoBotSymbol,
+          demoBotLots,
+          demoBotMaxPositions,
+          demoBotDirection,
+          demoBotRestartId: Number.isInteger(persisted.demoBotRestartId) ? persisted.demoBotRestartId! : 0,
           demoBotDurationSeconds: normalizeDemoBotDuration(persisted.demoBotDurationSeconds ?? DEMO_BOT_CONFIG.defaultDurationSeconds),
           demoBotTradesCompleted,
           demoBotRiskDay: resetBalance ? '' : typeof persisted.demoBotRiskDay === 'string' ? persisted.demoBotRiskDay : '',
@@ -280,6 +334,11 @@ export const useTradingStore = create<TradingStore>()(
         if (version >= 2) return next as TradingStore;
         return { ...next, watchlist: upgradeWatchlist(persisted.watchlist) } as TradingStore;
       },
+      merge: (persistedState, currentState) => ({
+        ...currentState,
+        ...(persistedState as Partial<TradingStore>),
+        demoBotControlConnected: false,
+      }),
     },
   ),
 );

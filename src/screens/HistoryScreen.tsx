@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Text } from '../components/AppText';
 import { Empty, IconButton, Screen, Sheet, SheetItem } from '../components/ui';
 import { useTradingStore } from '../store/useTradingStore';
+import { TRADE_SYNC_APP, useSharedTradesStore } from '../store/sharedTrades';
 import { useUiStore } from '../store/useUiStore';
 import { tabular, useColors } from '../theme';
 import type { SymbolName } from '../types';
@@ -31,6 +32,7 @@ export function HistoryScreen() {
   if (fontError) throw fontError;
 
   const history = useTradingStore((s) => s.history);
+  const mirroredHistory = useSharedTradesStore((s) => s.history);
   const balance = useTradingStore((s) => s.balance);
   const setDrawer = useUiStore((s) => s.setDrawer);
   const [period, setPeriod] = useState<Period>('All');
@@ -39,9 +41,10 @@ export function HistoryScreen() {
   const [oldestFirst, setOldestFirst] = useState(false);
 
   const from = since(period);
+  const allHistory = useMemo(() => [...history, ...mirroredHistory], [history, mirroredHistory]);
   const filteredDeals = useMemo(
-    () => history.filter((deal) => deal.closeTime >= from && (!symbol || deal.symbol === symbol)),
-    [history, from, symbol],
+    () => allHistory.filter((deal) => deal.closeTime >= from && (!symbol || deal.symbol === symbol)),
+    [allHistory, from, symbol],
   );
   const deals = useMemo(
     () => [...filteredDeals].sort((a, b) => oldestFirst ? a.closeTime - b.closeTime : b.closeTime - a.closeTime),
@@ -112,18 +115,25 @@ export function HistoryScreen() {
 
       <FlatList
         data={deals}
-        keyExtractor={(deal) => String(deal.id)}
+        keyExtractor={(deal) => `${'sourceApp' in deal ? deal.sourceApp : TRADE_SYNC_APP}:${deal.id}:${deal.openTime}`}
         ListEmptyComponent={<Empty text="No closed trades for this filter." />}
         renderItem={({ item: deal }) => {
           const { digits } = INSTRUMENTS[deal.symbol];
           const profitColor = deal.profit < 0 ? '#C62828' : '#1679B8';
           const directionColor = deal.side === 'buy' ? '#1679B8' : '#C62828';
-          const reasonLabel = deal.demoBot
-            ? `SIM BOT ${deal.profit > 0 ? 'WIN' : 'LOSS'} · ${deal.reason.toUpperCase()}`
-            : deal.reason === 'manual' ? '' : deal.reason.toUpperCase();
+          const sourceApp = 'sourceApp' in deal
+            && (deal.sourceApp === 'piplab' || deal.sourceApp === 'deriv')
+            ? deal.sourceApp
+            : null;
+          const sourceLabel = sourceApp ? `FROM ${sourceApp.toUpperCase()}` : '';
+          const reasonLabel = [
+            deal.demoBot ? `SIM BOT ${deal.profit > 0 ? 'WIN' : 'LOSS'} · ${deal.reason.toUpperCase()}`
+              : deal.reason === 'manual' ? '' : deal.reason.toUpperCase(),
+            sourceLabel,
+          ].filter(Boolean).join(' · ');
           return (
             <View
-              accessibilityLabel={`${deal.symbol} ${deal.side} ${deal.lots} lots, closed ${formatDateTime(deal.closeTime)}, profit ${formatMoney(deal.profit)}${deal.demoBot ? `, synthetic demo bot ${deal.profit > 0 ? 'win' : 'loss'}` : deal.reason === 'manual' ? '' : `, ${deal.reason}`}`}
+              accessibilityLabel={`${deal.symbol} ${deal.side} ${deal.lots} lots, closed ${formatDateTime(deal.closeTime)}, profit ${formatMoney(deal.profit)}${sourceApp ? `, from ${sourceApp}` : ''}${deal.demoBot ? `, synthetic demo bot ${deal.profit > 0 ? 'win' : 'loss'}` : deal.reason === 'manual' ? '' : `, ${deal.reason}`}`}
               style={[styles.dealRow, { borderColor: c.border, backgroundColor: c.bg }]}
             >
               <View style={[styles.directionStripe, { backgroundColor: deal.profit < 0 ? '#EF4444' : '#16A34A' }]} />

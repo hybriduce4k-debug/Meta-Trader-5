@@ -1,4 +1,9 @@
 const bridgeRoot = "/api/demo/bridge";
+const tradeApps = new Set(["piplab", "deriv"]);
+const tradeSymbols = new Set([
+  "XAGUSD", "XAUUSD", "XPDUSD", "XPTUSD", "XAUEUR", "XAGEUR",
+  "BCHUSD", "BNBUSD", "BTCUSD", "DSHUSD", "EURUSD", "GBPUSD", "USDJPY", "V75",
+]);
 
 function sendJson(response, status, value) {
   response.statusCode = status;
@@ -106,6 +111,48 @@ async function readRequestBody(request) {
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 
+function finite(value) {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function validPosition(position, shared) {
+  return position && typeof position === "object" && !Array.isArray(position)
+    && Number.isSafeInteger(position.id)
+    && tradeSymbols.has(position.symbol)
+    && (position.side === "buy" || position.side === "sell")
+    && finite(position.lots) && position.lots > 0
+    && finite(position.openPrice) && position.openPrice > 0
+    && Number.isSafeInteger(position.openTime)
+    && finite(position.swap)
+    && finite(position.commission)
+    && (position.sl === undefined || finite(position.sl))
+    && (position.tp === undefined || finite(position.tp))
+    && (position.demoBot === undefined || typeof position.demoBot === "boolean")
+    && (position.demoBotCloseAt === undefined || finite(position.demoBotCloseAt))
+    && (position.demoBotMarketDriven === undefined || typeof position.demoBotMarketDriven === "boolean")
+    && (!shared || (finite(position.markPrice) && position.markPrice > 0
+      && finite(position.floatingProfit) && finite(position.margin) && position.margin >= 0));
+}
+
+function validTradeSnapshot(payload) {
+  const hasTradeSync = payload.tradeApp !== undefined || payload.tradeSnapshot !== undefined;
+  if (!hasTradeSync) return true;
+  const snapshot = payload.tradeSnapshot;
+  if (!tradeApps.has(payload.tradeApp)
+    || !snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)
+    || !Number.isSafeInteger(snapshot.updatedAt) || snapshot.updatedAt < 0
+    || !Array.isArray(snapshot.positions) || snapshot.positions.length > 250
+    || !snapshot.positions.every((position) => validPosition(position, true))
+    || !Array.isArray(snapshot.history) || snapshot.history.length > 2_000) {
+    return false;
+  }
+  return snapshot.history.every((deal) => validPosition(deal, false)
+    && finite(deal.closePrice) && deal.closePrice > 0
+    && Number.isSafeInteger(deal.closeTime)
+    && finite(deal.profit)
+    && ["manual", "sl", "tp"].includes(deal.reason));
+}
+
 export default async function handler(request, response) {
   if (!applyCors(request, response)) {
     sendJson(response, 403, { error: "Origin is not allowed" });
@@ -158,7 +205,8 @@ export default async function handler(request, response) {
       || payload.accountKind !== "demo"
       || !Number.isSafeInteger(payload.login)
       || !Number.isFinite(payload.balance)
-      || (payload.balanceUpdatedAt !== undefined && !Number.isFinite(payload.balanceUpdatedAt))) {
+      || (payload.balanceUpdatedAt !== undefined && !Number.isFinite(payload.balanceUpdatedAt))
+      || !validTradeSnapshot(payload)) {
       sendJson(response, 400, { error: "Only valid Demo account updates are allowed" });
       return;
     }

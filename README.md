@@ -10,23 +10,28 @@ with MetaQuotes.
     npm install
     npx expo start      # press w for web, or open in an Expo Go build that supports SDK 54
 
-## Read-only MT5 live quotes
+## Local MT5 market and bot-control bridge
 
 On Windows, keep the desktop MetaTrader 5 terminal open and connected to the broker
-whose prices you want. Install and start the local, read-only quote bridge:
+whose prices you want. Install and start the local bridge:
 
     py -3.14 -m pip install -r mt5-bridge\requirements.txt
     py -3.14 mt5-bridge\server.py
 
-The bridge listens only on `127.0.0.1:4174`. In PipLab Settings, turn on **MT5 live
-prices**. It reads current bid/ask quotes and candle history from the terminal; supported
-symbols are enabled in MT5 Market Watch as needed. PipLab orders remain simulated, and
-trade actions are blocked while the feed is disconnected or a symbol has no current
-quote. The bridge does not read or store account credentials and does not send orders.
+The bridge listens only on `127.0.0.1:4174`. It reads current bid/ask quotes and candle
+history from the terminal; supported symbols are enabled in MT5 Market Watch as needed.
+It also stores shared settings for PipLab's simulated Auto Bot and reports whether the
+PipLab app is currently running. It never sends orders to the broker.
 
-The hosted PipLab page can use this local bridge only in a browser on the same computer
-as the MT5 terminal. Mobile devices and other computers cannot reach that loopback-only
-service; a separate secured quote relay is needed for those.
+PipLab orders remain simulated, and trade actions are blocked while the feed is
+disconnected or a symbol has no current quote. In PipLab Settings, turn on **MT5 live
+prices**. To control the Auto Bot from its separate dashboard, keep both the bridge and
+PipLab app running on this computer; the PipLab app executes the simulated bot.
+
+The hosted PipLab page and the separate bot dashboard can use this local bridge only in
+a browser on the same computer as the MT5 terminal. The browser may ask permission for
+local-network access. Mobile devices and other computers cannot reach this loopback-only
+service; a separate secured relay is needed for those.
 
 ## TradeX demo balance sync
 
@@ -46,8 +51,9 @@ existing Trade button popup bridge continues to work too.
 The Deriv Trader demo page in `D:\Projects\DerivNext` can also share the selected TradeX
 Demo balance with PipLab. Serve that HTML page from a local HTTP server on the same
 computer/network and keep the TradeX server running. Deriv options trades update the
-shared demo balance, and PipLab/TradeX updates are reflected back in Deriv. Trade
-positions and history remain separate because the apps simulate different products.
+shared demo balance, and PipLab/TradeX updates are reflected back in Deriv. Closed
+simulated trades and open positions are also shared; positions opened in the other app
+are view-only and must be managed from their originating app.
 
 ## Hosted demo sync (Vercel + Supabase)
 
@@ -63,7 +69,8 @@ Run `bridge-api/supabase/schema.sql` in the Supabase SQL Editor. It creates stor
 tables dedicated to the shared bridge and leaves any existing `demo_accounts` table
 untouched. Set `ALLOWED_ORIGINS`
 to `https://meta-trader-5-nine.vercel.app,https://deriv578.vercel.app` and redeploy
-the bridge project.
+the bridge project. After updating the bridge code, run the schema file again to update
+the merge function; it is safe to rerun and does not recreate or clear stored accounts.
 The bridge is public and accepts simulated demo-balance updates without sign-in;
 `ALLOWED_ORIGINS` is browser CORS, not authentication. Use this only for simulated
 data, never live-account data or credentials. Keep `SUPABASE_SERVICE_ROLE_KEY` only
@@ -82,9 +89,11 @@ it is not a multi-user account service and does not connect to live brokers or r
 
 ## Simulated auto-trading bot
 
-The auto bot is off by default. Start or stop it from Settings.
-It trades 0.01 lots on XAUUSD, with at most one open position and a 30-second
-duration. With simulated prices, each completed bot trade settles for a
+The auto bot is off by default. Start or stop it from Settings or the separate bot
+dashboard; both controls share the local bridge's state. Its shared configuration includes
+symbol, lot size, maximum positions, direction, and timed exit duration. Defaults are
+0.01 lots on XAUUSD, one position, auto direction, and a 30-second duration. With
+simulated prices, each completed bot trade settles for a
 simulated $0.25 profit (about $0.50 per minute while continuously running) and
 open bot P/L is floored at zero. With MT5 live prices, new bot positions use the
 live quote and close at the current quote after their duration, so virtual P/L

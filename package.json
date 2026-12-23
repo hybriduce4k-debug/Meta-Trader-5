@@ -9,7 +9,7 @@
     "web": "expo start --web",
     "build:web": "expo export --platform web",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test tests/engine.test.ts"
+    "test": "tsx --test tests/engine.test.ts tests/sharedTrades.test.ts"
   },
   "dependencies": {
     "@expo-google-fonts/roboto-condensed": "^0.4.2",

@@ -11,12 +11,18 @@ import {
   getDemoBotDayKey,
   getDemoBotSignal,
   isDemoBotDailyLossLimitReached,
+  summarizeDemoBotHistory,
 } from './demoBot';
 import { useUiStore } from './useUiStore';
 import { accountSummary } from '../utils/math';
 import { fetchMt5Quotes } from './mt5MarketData';
+import { fetchBotControl, publishBotRuntime, updateBotControl } from './botControl';
 
 const PRICES_KEY = 'piplab-prices-v1';
+const BOT_CONTROL_FIELDS = [
+  'demoBotEnabled', 'demoBotSymbol', 'demoBotLots', 'demoBotMaxPositions',
+  'demoBotDirection', 'demoBotDurationSeconds',
+] as const;
 
 function savePrices() {
   const { ready, quotes } = useMarketStore.getState();
@@ -34,6 +40,15 @@ export function useMarketEngine() {
     let activeMode: 'simulated' | 'mt5' | null = null;
     let count = 0;
     let nextBotEntryAt = 0;
+    let lastQuoteLatencyMs: number | null = null;
+    let botControlSyncReady = false;
+    let applyingRemoteBotControl = false;
+    let lastControlUpdatedAt = 0;
+    let botControlUnsubscribe: (() => void) | undefined;
+    let controlWrites = Promise.resolve();
+    let controlErrorShown = false;
+    let runtimeErrorShown = false;
+    let lastRestartId = 0;
 
     const runDemoBot = () => {
       if (!useUiStore.getState().demoBalanceSyncReady) return;
@@ -41,8 +56,13 @@ export function useMarketEngine() {
       const market = useMarketStore.getState();
       const now = Date.now();
       if (!market.ready) return;
+      if (!account.demoBotControlConnected) return;
       if (account.marketDataMode === 'mt5'
-        && (market.feedStatus !== 'connected' || !market.availableSymbols.includes(DEMO_BOT_CONFIG.symbol))) return;
+        && (market.feedStatus !== 'connected' || !market.availableSymbols.includes(account.demoBotSymbol))) return;
+      if (account.demoBotRestartId !== lastRestartId) {
+        lastRestartId = account.demoBotRestartId;
+        nextBotEntryAt = 0;
+      }
 
       const today = getDemoBotDayKey(now);
       if (account.demoBotRiskDay !== today) {
@@ -74,17 +94,107 @@ export function useMarketEngine() {
       const openBotPositions = current.positions.filter((position) => position.demoBot);
       const hasManualPositions = current.positions.some((position) => !position.demoBot);
       if (!current.demoBotEnabled || stoppedForDay || now < nextBotEntryAt
-        || openBotPositions.length >= DEMO_BOT_CONFIG.maxOpenPositions
+        || openBotPositions.length >= current.demoBotMaxPositions
         || hasManualPositions || current.orders.length > 0) return;
 
-      const { symbol } = DEMO_BOT_CONFIG;
-      const side = getDemoBotSignal(market.ticks[symbol].map((tick) => tick.bid))
-        ?? (current.demoBotTradesCompleted % 2 === 0 ? 'buy' : 'sell');
+      const { demoBotSymbol: symbol } = current;
+      const side = current.demoBotDirection === 'auto'
+        ? getDemoBotSignal(market.ticks[symbol].map((tick) => tick.bid))
+          ?? (current.demoBotTradesCompleted % 2 === 0 ? 'buy' : 'sell')
+        : current.demoBotDirection;
 
       const closeAt = now + current.demoBotDurationSeconds * 1000;
-      const error = current.openMarket(createDemoBotOrder(side, closeAt, current.marketDataMode === 'mt5'));
+      const error = current.openMarket(createDemoBotOrder(
+        side,
+        closeAt,
+        current.marketDataMode === 'mt5',
+        symbol,
+        current.demoBotLots,
+      ));
       if (error) useUiStore.getState().showToast(`Auto bot could not trade: ${error}`);
       else nextBotEntryAt = now + DEMO_BOT_CONFIG.entryIntervalMs;
+    };
+
+    const syncBotControl = async () => {
+      try {
+        const snapshot = await fetchBotControl();
+        const store = useTradingStore.getState();
+        const wasConnected = store.demoBotControlConnected;
+        store.setDemoBotControlConnected(true);
+        controlErrorShown = false;
+
+        if (!botControlSyncReady || !wasConnected || snapshot.control.updatedAt > lastControlUpdatedAt) {
+          applyingRemoteBotControl = true;
+          store.applyDemoBotControl(snapshot.control);
+          applyingRemoteBotControl = false;
+          lastControlUpdatedAt = snapshot.control.updatedAt;
+        }
+
+        if (!botControlSyncReady) {
+          botControlSyncReady = true;
+          botControlUnsubscribe = useTradingStore.subscribe((state, previous) => {
+            if (!botControlSyncReady || applyingRemoteBotControl
+              || !BOT_CONTROL_FIELDS.some((field) => state[field] !== previous[field])) return;
+
+            const update = {
+              enabled: state.demoBotEnabled,
+              symbol: state.demoBotSymbol,
+              lots: state.demoBotLots,
+              maxPositions: state.demoBotMaxPositions,
+              direction: state.demoBotDirection,
+              durationSeconds: state.demoBotDurationSeconds,
+            };
+            controlWrites = controlWrites.then(async () => {
+              const saved = await updateBotControl(update);
+              lastControlUpdatedAt = Math.max(lastControlUpdatedAt, saved.control.updatedAt);
+              useTradingStore.getState().setDemoBotControlConnected(true);
+            }).catch((error: unknown) => {
+              useTradingStore.getState().setDemoBotControlConnected(false);
+              if (!controlErrorShown) {
+                controlErrorShown = true;
+                console.warn('Could not sync PipLab bot controls to the local bridge.', error);
+                useUiStore.getState().showToast('Bot controls could not sync with the local bridge');
+              }
+            });
+          });
+        }
+      } catch (error) {
+        useTradingStore.getState().setDemoBotControlConnected(false);
+        if (!controlErrorShown) {
+          controlErrorShown = true;
+          console.warn('Local bot control bridge is unavailable.', error);
+          useUiStore.getState().showToast('Local bot control bridge unavailable');
+        }
+      }
+    };
+
+    const publishBotStatus = async () => {
+      const account = useTradingStore.getState();
+      const market = useMarketStore.getState();
+      if (!market.ready) return;
+      const summary = accountSummary(account.balance, account.positions, market.quotes);
+      const stats = summarizeDemoBotHistory(account.history);
+      try {
+        await publishBotRuntime({
+          feedStatus: market.feedStatus,
+          marketDataMode: account.marketDataMode,
+          latencyMs: lastQuoteLatencyMs,
+          server: null,
+          availableSymbols: market.availableSymbols,
+          balance: summary.balance,
+          equity: summary.equity,
+          freeMargin: summary.freeMargin,
+          profit: summary.profit,
+          openBotPositions: account.positions.filter((position) => position.demoBot).length,
+          stats,
+        });
+        runtimeErrorShown = false;
+      } catch (error) {
+        if (!runtimeErrorShown) {
+          runtimeErrorShown = true;
+          console.warn('Could not publish PipLab bot status to the local bridge.', error);
+        }
+      }
     };
 
     (async () => {
@@ -104,11 +214,13 @@ export function useMarketEngine() {
         polling = true;
         const mode = useTradingStore.getState().marketDataMode;
         try {
+          await syncBotControl();
           if (mode !== activeMode) {
             activeMode = mode;
             useMarketStore.getState().setFeedStatus(mode === 'mt5' ? 'connecting' : 'simulated');
           }
           if (mode === 'mt5') {
+            const quoteStartedAt = Date.now();
             const snapshot = await fetchMt5Quotes().catch((error: unknown) => {
               if (!cancelled && useTradingStore.getState().marketDataMode === 'mt5') {
                 const market = useMarketStore.getState();
@@ -123,11 +235,13 @@ export function useMarketEngine() {
               return null;
             });
             if (!snapshot) return;
+            lastQuoteLatencyMs = Date.now() - quoteStartedAt;
             if (cancelled || useTradingStore.getState().marketDataMode !== 'mt5') return;
             const previousStatus = useMarketStore.getState().feedStatus;
             useMarketStore.getState().applyLiveQuotes(snapshot.quotes, snapshot.availableSymbols);
             if (previousStatus !== 'connected') useUiStore.getState().showToast('Connected to live MT5 market');
           } else {
+            lastQuoteLatencyMs = null;
             useMarketStore.getState().tick();
           }
 
@@ -138,6 +252,7 @@ export function useMarketEngine() {
           count += 1;
           if (count % 5 === 0) savePrices();
         } finally {
+          await publishBotStatus();
           polling = false;
         }
       };
@@ -156,6 +271,7 @@ export function useMarketEngine() {
     return () => {
       cancelled = true;
       if (timer) clearInterval(timer);
+      botControlUnsubscribe?.();
       sub.remove();
       unsubscribe();
     };
