@@ -39,7 +39,9 @@ environment variables on the `meta-trader-5-bridge-api-uud8` Vercel project:
 - `SUPABASE_SECRET_KEY` (or legacy `SUPABASE_SERVICE_ROLE_KEY`)
 - `ALLOWED_ORIGINS`
 
-Run `Tradex/supabase/schema.sql` once in the Supabase SQL Editor. Set `ALLOWED_ORIGINS`
+Run `bridge-api/supabase/schema.sql` in the Supabase SQL Editor. It creates storage
+tables dedicated to the shared bridge and leaves any existing `demo_accounts` table
+untouched. Set `ALLOWED_ORIGINS`
 to `https://meta-trader-5-nine.vercel.app,https://deriv578.vercel.app` and redeploy
 the bridge project.
 The bridge is public and accepts simulated demo-balance updates without sign-in;

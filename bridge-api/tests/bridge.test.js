@@ -75,6 +75,29 @@ test("public bridge accepts the Supabase secret key environment variable", async
   assert.equal(authorization, "Bearer server-secret-key");
 });
 
+test("public bridge reads saved state from its dedicated table", async () => {
+  setBridgeEnv();
+  const requestedUrls = [];
+  const state = { accountKind: "demo", login: "12345", balance: 602, balanceUpdatedAt: 456 };
+  globalThis.fetch = async (url) => {
+    requestedUrls.push(url);
+    return new Response(JSON.stringify([{ state }]), { status: 200 });
+  };
+  const response = makeResponse();
+
+  await handler({
+    method: "GET",
+    url: "/api/demo/bridge?login=12345&readOnly=1",
+    headers: {},
+  }, response);
+
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(JSON.parse(response.body), { ...state, persisted: true });
+  assert.deepEqual(requestedUrls, [
+    "https://project.supabase.co/rest/v1/demo_bridge_accounts?login=eq.12345&select=state",
+  ]);
+});
+
 test("public bridge accepts balance updates without a Supabase session", async () => {
   setBridgeEnv();
   let requestUrl = "";
@@ -94,7 +117,7 @@ test("public bridge accepts balance updates without a Supabase session", async (
   }, response);
 
   assert.equal(response.statusCode, 200);
-  assert.equal(requestUrl, "https://project.supabase.co/rest/v1/rpc/sync_demo_account");
+  assert.equal(requestUrl, "https://project.supabase.co/rest/v1/rpc/sync_demo_bridge_account");
   assert.equal(requestOptions.headers.Authorization, "Bearer server-only-key");
   assert.deepEqual(JSON.parse(requestOptions.body), {
     p_login: "12345",
