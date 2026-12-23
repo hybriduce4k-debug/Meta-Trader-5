@@ -133,14 +133,22 @@ function MirroredPositionRow({ position: p }: { position: MirroredPosition }) {
   const c = useColors();
   const { digits } = INSTRUMENTS[p.symbol];
   const source = p.sourceApp === 'deriv' ? 'Deriv' : 'MT5';
+  const symbol = p.sourceSymbol ?? p.symbol;
+  const contractType = p.contractType === 'CALL' ? 'RISE'
+    : p.contractType === 'PUT' ? 'FALL'
+      : p.contractType === 'ACCU' ? 'ACCUMULATOR'
+        : null;
+  const tradeLabel = contractType
+    ? `${contractType} · ${formatMoney(p.stake ?? 0)} stake`
+    : `${p.side} ${p.lots.toFixed(2)}`;
   return (
     <View
-      accessibilityLabel={`${p.symbol} ${p.side} ${p.lots} lots, mirrored from ${source}, floating profit ${formatMoney(p.floatingProfit)}`}
+      accessibilityLabel={`${symbol} ${tradeLabel}, mirrored from ${source}, floating profit ${formatMoney(p.floatingProfit)}`}
       style={[styles.row, { borderColor: c.border }]}
     >
       <View style={styles.line}>
         <Text style={{ color: c.text, fontFamily: fontFamily.bold }}>
-          {p.symbol}, <Text style={{ color: p.side === 'buy' ? c.accent : c.down }}>{p.side} {p.lots.toFixed(2)}</Text>
+          {symbol}, <Text style={{ color: p.side === 'buy' ? c.accent : c.down }}>{tradeLabel}</Text>
         </Text>
         <Text style={[tabular, { fontFamily: fontFamily.bold, color: p.floatingProfit < 0 ? c.down : p.floatingProfit > 0 ? c.accent : c.muted }]}>
           {formatMoney(p.floatingProfit)} USD

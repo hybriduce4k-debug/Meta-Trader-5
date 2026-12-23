@@ -25,8 +25,13 @@ const historyDeal: HistoryDeal = {
 function snapshot() {
   return {
     updatedAt: 1_700_000_001_000,
-    positions: [{ ...position, markPrice: 1.081, floatingProfit: 10, margin: 108 }],
-    history: [historyDeal],
+    positions: [{
+      ...position, markPrice: 1.081, floatingProfit: 10, margin: 108,
+      sourceSymbol: 'R_100', contractType: 'CALL', stake: 10,
+    }],
+    history: [{
+      ...historyDeal, sourceSymbol: 'R_100', contractType: 'CALL', stake: 10,
+    }],
   };
 }
 
@@ -43,6 +48,8 @@ test('shared-trade parser returns only the other app read-only data', () => {
   assert.deepEqual(parsed.history.map(({ sourceApp, id }) => ({ sourceApp, id })), [
     { sourceApp: otherApp, id: historyDeal.id },
   ]);
+  assert.equal(parsed.positions[0].sourceSymbol, 'R_100');
+  assert.equal(parsed.history[0].stake, 10);
 });
 
 test('shared-trade parser rejects malformed snapshots instead of hiding corruption', () => {

@@ -130,6 +130,11 @@ function validPosition(position, shared) {
     && (position.demoBot === undefined || typeof position.demoBot === "boolean")
     && (position.demoBotCloseAt === undefined || finite(position.demoBotCloseAt))
     && (position.demoBotMarketDriven === undefined || typeof position.demoBotMarketDriven === "boolean")
+    && (position.sourceSymbol === undefined
+      || (typeof position.sourceSymbol === "string" && /^[A-Z0-9_]{1,16}$/.test(position.sourceSymbol)))
+    && (position.contractType === undefined
+      || ["CALL", "PUT", "ACCU"].includes(position.contractType))
+    && (position.stake === undefined || (finite(position.stake) && position.stake > 0))
     && (!shared || (finite(position.markPrice) && position.markPrice > 0
       && finite(position.floatingProfit) && finite(position.margin) && position.margin >= 0));
 }

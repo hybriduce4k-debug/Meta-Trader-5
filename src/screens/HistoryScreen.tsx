@@ -121,6 +121,20 @@ export function HistoryScreen() {
           const { digits } = INSTRUMENTS[deal.symbol];
           const profitColor = deal.profit < 0 ? '#C62828' : '#1679B8';
           const directionColor = deal.side === 'buy' ? '#1679B8' : '#C62828';
+          const sourceSymbol = 'sourceSymbol' in deal && typeof deal.sourceSymbol === 'string'
+            ? deal.sourceSymbol
+            : deal.symbol;
+          const contractType = 'contractType' in deal
+            && (deal.contractType === 'CALL' || deal.contractType === 'PUT' || deal.contractType === 'ACCU')
+            ? deal.contractType
+            : null;
+          const tradeType = contractType === 'CALL' ? 'RISE'
+            : contractType === 'PUT' ? 'FALL'
+              : contractType === 'ACCU' ? 'ACCUMULATOR'
+                : `${deal.side} ${Number(deal.lots.toFixed(2))}`;
+          const tradeSize = contractType && 'stake' in deal && typeof deal.stake === 'number'
+            ? ` · ${formatMoney(deal.stake)} stake`
+            : '';
           const sourceApp = 'sourceApp' in deal
             && (deal.sourceApp === 'piplab' || deal.sourceApp === 'deriv')
             ? deal.sourceApp
@@ -133,14 +147,14 @@ export function HistoryScreen() {
           ].filter(Boolean).join(' · ');
           return (
             <View
-              accessibilityLabel={`${deal.symbol} ${deal.side} ${deal.lots} lots, closed ${formatDateTime(deal.closeTime)}, profit ${formatMoney(deal.profit)}${sourceApp ? `, from ${sourceApp}` : ''}${deal.demoBot ? `, synthetic demo bot ${deal.profit > 0 ? 'win' : 'loss'}` : deal.reason === 'manual' ? '' : `, ${deal.reason}`}`}
+              accessibilityLabel={`${sourceSymbol} ${tradeType}${tradeSize}, closed ${formatDateTime(deal.closeTime)}, profit ${formatMoney(deal.profit)}${sourceApp ? `, from ${sourceApp}` : ''}${deal.demoBot ? `, synthetic demo bot ${deal.profit > 0 ? 'win' : 'loss'}` : deal.reason === 'manual' ? '' : `, ${deal.reason}`}`}
               style={[styles.dealRow, { borderColor: c.border, backgroundColor: c.bg }]}
             >
               <View style={[styles.directionStripe, { backgroundColor: deal.profit < 0 ? '#EF4444' : '#16A34A' }]} />
               <View style={styles.dealContent}>
                 <View style={styles.dealTopLine}>
                   <Text numberOfLines={1} style={[styles.dealTitle, { color: c.text }]}>
-                    {deal.symbol} <Text style={{ color: directionColor }}>{deal.side} {Number(deal.lots.toFixed(2))}</Text>
+                    {sourceSymbol} <Text style={{ color: directionColor }}>{tradeType}{tradeSize}</Text>
                   </Text>
                   <Text style={[styles.profit, tabular, { color: profitColor }]}>{formatMoney(deal.profit)}</Text>
                 </View>

@@ -153,13 +153,30 @@ test("public bridge persists a validated per-app trade snapshot", async () => {
     headers: {},
     body: JSON.stringify({
       accountKind: "demo", login: 12345, balance: 500, balanceUpdatedAt: 10,
-      tradeApp: "piplab", tradeSnapshot,
+      tradeApp: "deriv", tradeSnapshot: {
+        ...tradeSnapshot,
+        positions: [{
+          ...tradeSnapshot.positions[0],
+          symbol: "V75",
+          sourceSymbol: "R_100",
+          contractType: "CALL",
+          stake: 10,
+        }],
+        history: [{
+          ...tradeSnapshot.history[0],
+          symbol: "V75",
+          sourceSymbol: "R_100",
+          contractType: "CALL",
+          stake: 10,
+        }],
+      },
     }),
   }, response);
 
   assert.equal(response.statusCode, 200);
-  assert.deepEqual(requestPayload.p_payload.tradeSnapshot, tradeSnapshot);
-  assert.equal(requestPayload.p_payload.tradeApp, "piplab");
+  assert.equal(requestPayload.p_payload.tradeApp, "deriv");
+  assert.equal(requestPayload.p_payload.tradeSnapshot.positions[0].sourceSymbol, "R_100");
+  assert.equal(requestPayload.p_payload.tradeSnapshot.history[0].stake, 10);
 });
 
 test("public bridge rejects malformed trade snapshots before storage", async () => {

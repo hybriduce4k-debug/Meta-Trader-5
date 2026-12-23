@@ -6,7 +6,18 @@ import { closingPrice, floatingProfit, marginFor } from '../utils/math';
 export type TradeApp = 'piplab' | 'deriv';
 export const TRADE_SYNC_APP: TradeApp = 'piplab';
 
+export type SharedContractType = 'CALL' | 'PUT' | 'ACCU';
+
+export interface SharedTradeMetadata {
+  sourceSymbol?: string;
+  contractType?: SharedContractType;
+  stake?: number;
+}
+
 export interface SharedPositionSnapshot extends Position {
+  sourceSymbol?: string;
+  contractType?: SharedContractType;
+  stake?: number;
   markPrice: number;
   floatingProfit: number;
   margin: number;
@@ -17,7 +28,7 @@ export interface MirroredPosition extends SharedPositionSnapshot {
   sourceApp: TradeApp;
 }
 
-export interface MirroredHistoryDeal extends HistoryDeal {
+export interface MirroredHistoryDeal extends HistoryDeal, SharedTradeMetadata {
   sourceApp: TradeApp;
 }
 
@@ -43,7 +54,7 @@ function isSymbolName(value: unknown): value is SymbolName {
   return typeof value === 'string' && SYMBOLS.some((symbol) => symbol === value);
 }
 
-function parsePositionBase(value: unknown): Position {
+function parsePositionBase(value: unknown): Position & SharedTradeMetadata {
   if (!isRecord(value)
     || typeof value.id !== 'number'
     || !Number.isSafeInteger(value.id)
@@ -59,7 +70,12 @@ function parsePositionBase(value: unknown): Position {
     || (value.tp !== undefined && !isFiniteNumber(value.tp))
     || (value.demoBot !== undefined && typeof value.demoBot !== 'boolean')
     || (value.demoBotCloseAt !== undefined && !isFiniteNumber(value.demoBotCloseAt))
-    || (value.demoBotMarketDriven !== undefined && typeof value.demoBotMarketDriven !== 'boolean')) {
+    || (value.demoBotMarketDriven !== undefined && typeof value.demoBotMarketDriven !== 'boolean')
+    || (value.sourceSymbol !== undefined
+      && (typeof value.sourceSymbol !== 'string' || !/^[A-Z0-9_]{1,16}$/.test(value.sourceSymbol)))
+    || (value.contractType !== undefined
+      && value.contractType !== 'CALL' && value.contractType !== 'PUT' && value.contractType !== 'ACCU')
+    || (value.stake !== undefined && (!isFiniteNumber(value.stake) || value.stake <= 0))) {
     throw new Error('Trade bridge returned an invalid position.');
   }
 
@@ -79,6 +95,11 @@ function parsePositionBase(value: unknown): Position {
     demoBotMarketDriven: typeof value.demoBotMarketDriven === 'boolean'
       ? value.demoBotMarketDriven
       : undefined,
+    sourceSymbol: typeof value.sourceSymbol === 'string' ? value.sourceSymbol : undefined,
+    contractType: value.contractType === 'CALL' || value.contractType === 'PUT' || value.contractType === 'ACCU'
+      ? value.contractType
+      : undefined,
+    stake: isFiniteNumber(value.stake) ? value.stake : undefined,
   };
 }
 
