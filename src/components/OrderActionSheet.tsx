@@ -43,12 +43,13 @@ export function OrderActionSheet({ symbol, onClose }: { symbol: SymbolName | nul
 function Properties({ symbol, onClose }: { symbol: SymbolName | null; onClose: () => void }) {
   const c = useColors();
   const quote = useMarketStore((s) => (symbol ? s.quotes[symbol] : undefined));
+  const liveMarket = useTradingStore((s) => s.marketDataMode === 'mt5');
   const info = symbol ? INSTRUMENTS[symbol] : null;
   const rows: [string, string][] = info && quote ? [
     ['Description', info.description],
     ['Digits', String(info.digits)],
     ['Contract size', String(info.contractSize)],
-    ['Spread (points)', String(info.spreadPoints)],
+    ['Spread (points)', String(liveMarket ? Math.round((quote.ask - quote.bid) / point(info.symbol)) : info.spreadPoints)],
     ['Tick size', point(info.symbol).toFixed(info.digits)],
     ['Quote currency', info.quote],
     ['Bid / Ask', `${quote.bid.toFixed(info.digits)} / ${quote.ask.toFixed(info.digits)}`],

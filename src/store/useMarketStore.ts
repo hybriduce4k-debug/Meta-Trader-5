@@ -11,9 +11,18 @@ interface MarketState {
   quotes: Quotes;
   candles: CandleBook;
   ticks: Record<SymbolName, TickPoint[]>;
+  feedStatus: 'simulated' | 'connecting' | 'connected' | 'disconnected';
+  feedError: string | null;
+  availableSymbols: SymbolName[];
+  lastLiveUpdateAt: number | null;
   init: (lastBids: Partial<Record<SymbolName, number>>) => void;
   tick: () => void;
+  setFeedStatus: (status: MarketState['feedStatus'], error?: string | null) => void;
+  applyLiveQuotes: (quotes: Partial<Record<SymbolName, LiveQuote>>, availableSymbols: SymbolName[]) => void;
+  setHistoricalCandles: (symbol: SymbolName, timeframe: Timeframe, candles: Candle[]) => void;
 }
+
+export interface LiveQuote { bid: number; ask: number; high: number; low: number; time: number }
 
 const bySymbol = <T,>(build: (s: SymbolName) => T) =>
   Object.fromEntries(SYMBOLS.map((s) => [s, build(s)])) as Record<SymbolName, T>;
@@ -23,6 +32,10 @@ export const useMarketStore = create<MarketState>((set, get) => ({
   quotes: {} as Quotes,
   candles: {} as CandleBook,
   ticks: {} as Record<SymbolName, TickPoint[]>,
+  feedStatus: 'simulated',
+  feedError: null,
+  availableSymbols: SYMBOLS,
+  lastLiveUpdateAt: null,
 
   init: (lastBids) => {
     if (get().ready) return;
@@ -37,6 +50,59 @@ export const useMarketStore = create<MarketState>((set, get) => ({
       quotes[s] = { ...quotes[s], high: Math.max(day.high, quotes[s].bid), low: Math.min(day.low, quotes[s].bid) };
     }
     set({ ready: true, quotes, candles, ticks: bySymbol((s) => [{ bid: quotes[s].bid, ask: quotes[s].ask }]) });
+  },
+
+  setFeedStatus: (feedStatus, feedError = null) => set({
+    feedStatus,
+    feedError,
+    availableSymbols: feedStatus === 'simulated' ? SYMBOLS : [],
+  }),
+
+  applyLiveQuotes: (liveQuotes, availableSymbols) => {
+    const { quotes, candles, ticks } = get();
+    const nextQuotes = { ...quotes };
+    const nextCandles = { ...candles };
+    const nextTicks = { ...ticks };
+    const now = Date.now();
+
+    for (const symbol of availableSymbols) {
+      const live = liveQuotes[symbol];
+      if (!live) continue;
+      const previous = quotes[symbol];
+      const next = {
+        symbol,
+        ...live,
+        direction: live.bid > previous.bid ? 'up' as const : live.bid < previous.bid ? 'down' as const : previous.direction,
+      };
+      nextQuotes[symbol] = next;
+      nextCandles[symbol] = Object.fromEntries(
+        timeframeEntries.map(([timeframe, interval]) => [
+          timeframe,
+          updateCandles(candles[symbol][timeframe], live.bid, interval, live.time || now),
+        ]),
+      ) as Record<Timeframe, Candle[]>;
+      nextTicks[symbol] = [...ticks[symbol], { bid: live.bid, ask: live.ask }].slice(-60);
+    }
+
+    set({
+      quotes: nextQuotes,
+      candles: nextCandles,
+      ticks: nextTicks,
+      feedStatus: 'connected',
+      feedError: null,
+      availableSymbols,
+      lastLiveUpdateAt: now,
+    });
+  },
+
+  setHistoricalCandles: (symbol, timeframe, candles) => {
+    if (candles.length === 0) return;
+    set((state) => ({
+      candles: {
+        ...state.candles,
+        [symbol]: { ...state.candles[symbol], [timeframe]: candles.slice(-140) },
+      },
+    }));
   },
 
   tick: () => {

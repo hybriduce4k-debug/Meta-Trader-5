@@ -90,7 +90,7 @@ export function Drawer() {
           <Text style={{ color: c.text, fontWeight: '700' }}>{ACCOUNT.name}</Text>
           <Text style={{ color: c.muted }}>{ACCOUNT.id} · {ACCOUNT.server}</Text>
           <Text style={{ color: c.muted, marginTop: 8 }}>
-            This demo uses one local simulated account. Broker sign-in and live account sync are not connected.
+            This demo uses a local simulated account. MT5 can provide read-only quotes; account sync and broker order execution are not connected.
           </Text>
         </View>
         <SheetItem icon="checkmark-circle-outline" label="Current demo account" checked onPress={() => setManagingAccounts(false)} />

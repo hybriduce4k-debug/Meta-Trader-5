@@ -99,16 +99,20 @@ test('market buy fills at ask, closes at bid, updates balance and history', () =
   assert.equal(s.history[0].profit, 10);
 });
 
-test('auto-bot floating P/L never shows a loss while manual trades remain market-based', () => {
+test('synthetic bot P/L stays floored while MT5-driven bot P/L follows market quotes', () => {
   const quotes = market();
   const initial = initialAccount(0);
   const manual = ok(openMarket(initial, quotes, { symbol: 'XAUUSD', side: 'buy', lots: 0.01 }, 1));
   const bot = ok(openMarket(initial, quotes, {
     symbol: 'XAUUSD', side: 'buy', lots: 0.01, demoBot: true, demoBotCloseAt: 10,
   }, 1));
+  const liveBot = ok(openMarket(initial, quotes, {
+    symbol: 'XAUUSD', side: 'buy', lots: 0.01, demoBot: true, demoBotMarketDriven: true, demoBotCloseAt: 10,
+  }, 1));
   const fallingQuotes = market({ XAUUSD: quotes.XAUUSD.bid - 1 });
   assert.ok(floatingProfit(manual.positions[0], fallingQuotes) < 0);
   assert.equal(floatingProfit(bot.positions[0], fallingQuotes), 0);
+  assert.ok(floatingProfit(liveBot.positions[0], fallingQuotes) < 0);
 });
 
 test('demo bot signals on sustained momentum and its closed trades update virtual balance', () => {
@@ -131,6 +135,7 @@ test('demo bot signals on sustained momentum and its closed trades update virtua
   assert.equal(request.demoBotCloseAt, 11);
   assert.equal(request.sl, undefined);
   assert.equal(request.tp, undefined);
+  assert.equal(createDemoBotOrder('buy', 11, true).demoBotMarketDriven, true);
 
   const opened = ok(openMarket(initialAccount(0), quotes, request, 1));
   const closePrice = getDemoBotSettlementPrice('buy', opened.positions[0].openPrice);

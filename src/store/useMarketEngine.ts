@@ -14,6 +14,7 @@ import {
 } from './demoBot';
 import { useUiStore } from './useUiStore';
 import { accountSummary } from '../utils/math';
+import { fetchMt5Quotes } from './mt5MarketData';
 
 const PRICES_KEY = 'piplab-prices-v1';
 
@@ -24,11 +25,13 @@ function savePrices() {
   AsyncStorage.setItem(PRICES_KEY, JSON.stringify(bids)).catch(() => {});
 }
 
-/** Restores saved state, then drives the simulated market. Mount once, at the root. */
+/** Restores saved state, then drives the selected market source. Mount once, at the root. */
 export function useMarketEngine() {
   useEffect(() => {
     let timer: ReturnType<typeof setInterval> | undefined;
     let cancelled = false;
+    let polling = false;
+    let activeMode: 'simulated' | 'mt5' | null = null;
     let count = 0;
     let nextBotEntryAt = 0;
 
@@ -38,6 +41,8 @@ export function useMarketEngine() {
       const market = useMarketStore.getState();
       const now = Date.now();
       if (!market.ready) return;
+      if (account.marketDataMode === 'mt5'
+        && (market.feedStatus !== 'connected' || !market.availableSymbols.includes(DEMO_BOT_CONFIG.symbol))) return;
 
       const today = getDemoBotDayKey(now);
       if (account.demoBotRiskDay !== today) {
@@ -58,7 +63,9 @@ export function useMarketEngine() {
       for (const position of botPositions) {
         if (typeof position.demoBotCloseAt === 'number' && now >= position.demoBotCloseAt) {
           const current = useTradingStore.getState();
-          const error = current.settleDemoBotPosition(position.id);
+          const error = position.demoBotMarketDriven
+            ? current.settleDemoBotPositionAtMarket(position.id)
+            : current.settleDemoBotPosition(position.id);
           if (error) useUiStore.getState().showToast(`Auto bot could not settle: ${error}`);
         }
       }
@@ -75,7 +82,7 @@ export function useMarketEngine() {
         ?? (current.demoBotTradesCompleted % 2 === 0 ? 'buy' : 'sell');
 
       const closeAt = now + current.demoBotDurationSeconds * 1000;
-      const error = current.openMarket(createDemoBotOrder(side, closeAt));
+      const error = current.openMarket(createDemoBotOrder(side, closeAt, current.marketDataMode === 'mt5'));
       if (error) useUiStore.getState().showToast(`Auto bot could not trade: ${error}`);
       else nextBotEntryAt = now + DEMO_BOT_CONFIG.entryIntervalMs;
     };
@@ -92,13 +99,54 @@ export function useMarketEngine() {
       if (cancelled) return;
       useMarketStore.getState().init(bids);
       useTradingStore.getState().connected();
-      timer = setInterval(() => {
-        useMarketStore.getState().tick();
-        useTradingStore.getState().onTick();
-        if (Platform.OS === 'web' || AppState.currentState === 'active') runDemoBot();
-        count += 1;
-        if (count % 5 === 0) savePrices();
-      }, TICK_MS);
+      const advanceMarket = async () => {
+        if (polling || cancelled) return;
+        polling = true;
+        const mode = useTradingStore.getState().marketDataMode;
+        try {
+          if (mode !== activeMode) {
+            activeMode = mode;
+            useMarketStore.getState().setFeedStatus(mode === 'mt5' ? 'connecting' : 'simulated');
+          }
+          if (mode === 'mt5') {
+            const snapshot = await fetchMt5Quotes().catch((error: unknown) => {
+              if (!cancelled && useTradingStore.getState().marketDataMode === 'mt5') {
+                const market = useMarketStore.getState();
+                const message = error instanceof Error ? error.message : 'Unable to read MT5 live quotes.';
+                const notify = market.feedStatus !== 'disconnected';
+                market.setFeedStatus('disconnected', message);
+                if (notify) {
+                  console.warn('MT5 live market feed is unavailable.', error);
+                  useUiStore.getState().showToast('MT5 live market feed disconnected');
+                }
+              }
+              return null;
+            });
+            if (!snapshot) return;
+            if (cancelled || useTradingStore.getState().marketDataMode !== 'mt5') return;
+            const previousStatus = useMarketStore.getState().feedStatus;
+            useMarketStore.getState().applyLiveQuotes(snapshot.quotes, snapshot.availableSymbols);
+            if (previousStatus !== 'connected') useUiStore.getState().showToast('Connected to live MT5 market');
+          } else {
+            useMarketStore.getState().tick();
+          }
+
+          if (mode === 'simulated' || useMarketStore.getState().feedStatus === 'connected') {
+            useTradingStore.getState().onTick();
+            if (Platform.OS === 'web' || AppState.currentState === 'active') runDemoBot();
+          }
+          count += 1;
+          if (count % 5 === 0) savePrices();
+        } finally {
+          polling = false;
+        }
+      };
+
+      const mode = useTradingStore.getState().marketDataMode;
+      activeMode = mode;
+      useMarketStore.getState().setFeedStatus(mode === 'mt5' ? 'connecting' : 'simulated');
+      void advanceMarket();
+      timer = setInterval(() => { void advanceMarket(); }, TICK_MS);
     })();
 
     // Keeps prices continuous with open positions across restarts.

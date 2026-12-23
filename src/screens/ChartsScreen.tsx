@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
 import { Text, TextInput } from '../components/AppText';
 import { CandlestickChart, type ChartDrawing, type ChartDrawingPoint, type ChartDrawingTool } from '../components/CandlestickChart';
 import { Screen, Sheet, SheetItem } from '../components/ui';
 import { useMarketStore } from '../store/useMarketStore';
+import { fetchMt5Candles } from '../store/mt5MarketData';
 import { useTradingStore } from '../store/useTradingStore';
 import { useUiStore } from '../store/useUiStore';
 import { tabular, useColors } from '../theme';
@@ -19,10 +20,14 @@ export function ChartsScreen() {
   const c = useColors();
   const { chartSymbol: symbol, timeframe, setTimeframe, setChartSymbol } = useUiStore();
   const showToast = useUiStore((s) => s.showToast);
+  const marketDataMode = useTradingStore((s) => s.marketDataMode);
   const candles = useMarketStore((s) => s.candles[symbol][timeframe]);
   const allCandles = useMarketStore((s) => s.candles);
   const quote = useMarketStore((s) => s.quotes[symbol]);
   const allQuotes = useMarketStore((s) => s.quotes);
+  const feedStatus = useMarketStore((s) => s.feedStatus);
+  const availableSymbols = useMarketStore((s) => s.availableSymbols);
+  const setHistoricalCandles = useMarketStore((s) => s.setHistoricalCandles);
   const positions = useTradingStore((s) => s.positions);
   const orders = useTradingStore((s) => s.orders);
   const openMarket = useTradingStore((s) => s.openMarket);
@@ -37,7 +42,21 @@ export function ChartsScreen() {
   const [drawingTool, setDrawingTool] = useState<ChartDrawingTool | null>(null);
   const [drawings, setDrawings] = useState<ChartDrawing[]>([]);
   const [trendStart, setTrendStart] = useState<ChartDrawingPoint | null>(null);
-  const tileSymbols = [symbol, ...TILE_SYMBOLS.filter((tileSymbol) => tileSymbol !== symbol)].slice(0, 4);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState('');
+  const liveMode = marketDataMode === 'mt5';
+  const availableSymbolsKey = availableSymbols.join(',');
+  const tileSymbols = [symbol, ...TILE_SYMBOLS.filter((tileSymbol) => tileSymbol !== symbol)]
+    .filter((tileSymbol) => !liveMode || availableSymbols.includes(tileSymbol))
+    .slice(0, 4);
+  const historyTargets = useMemo(
+    () => !liveMode || feedStatus !== 'connected'
+      ? []
+      : (tileMode ? tileSymbols : [symbol]).filter((item) => availableSymbols.includes(item)),
+    [liveMode, feedStatus, tileMode, symbol, availableSymbolsKey],
+  );
+  const historyKey = historyTargets.join(',');
+  const chartAvailable = !liveMode || (feedStatus === 'connected' && availableSymbols.includes(symbol));
   const volume = parseNumber(lots) ?? 0;
   const { digits } = INSTRUMENTS[symbol];
 
@@ -46,6 +65,43 @@ export function ChartsScreen() {
     setDrawingTool(null);
     setTrendStart(null);
   }, [symbol, timeframe]);
+
+  useEffect(() => {
+    if (liveMode && feedStatus === 'connected' && availableSymbols.length > 0 && !availableSymbols.includes(symbol)) {
+      setChartSymbol(availableSymbols[0]);
+    }
+  }, [liveMode, feedStatus, availableSymbolsKey, symbol, setChartSymbol]);
+
+  useEffect(() => {
+    if (!liveMode || feedStatus !== 'connected' || historyTargets.length === 0) return undefined;
+    const controller = new AbortController();
+    let active = true;
+    setHistoryLoading(true);
+    setHistoryError('');
+    void Promise.all(historyTargets.map(async (target) => {
+      try {
+        return { symbol: target, candles: await fetchMt5Candles(target, timeframe, controller.signal), error: '' };
+      } catch (error) {
+        return {
+          symbol: target,
+          candles: null,
+          error: error instanceof Error ? error.message : `Unable to load ${target} MT5 candle history.`,
+        };
+      }
+    })).then((results) => {
+      if (!active) return;
+      const failures = results.filter((result) => result.candles === null);
+      for (const result of results) {
+        if (result.candles) setHistoricalCandles(result.symbol, timeframe, result.candles);
+      }
+      setHistoryError(failures.map((result) => result.error).join(' '));
+      setHistoryLoading(false);
+    });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [liveMode, feedStatus, historyKey, timeframe, setHistoricalCandles]);
 
   const selectDrawingTool = (tool: ChartDrawingTool) => {
     setCrosshair(false);
@@ -73,6 +129,10 @@ export function ChartsScreen() {
     showToast('Chart drawing added');
   };
   const quickTrade = (side: 'buy' | 'sell') => {
+    if (liveMode && (feedStatus !== 'connected' || !availableSymbols.includes(symbol))) {
+      showToast('A live MT5 quote is required to place this simulated trade');
+      return;
+    }
     if (!volume) {
       showToast('Enter a trade volume first');
       return;
@@ -168,7 +228,7 @@ export function ChartsScreen() {
           </Pressable>
         </View>
       </View>
-      {oneClickPanelVisible && (
+      {oneClickPanelVisible && (!liveMode || (feedStatus === 'connected' && availableSymbols.includes(symbol))) && (
         <View style={[styles.quickTrade, { borderColor: c.border, backgroundColor: c.bg }]}>
           <Pressable onPress={() => quickTrade('sell')} style={[styles.quickAction, { backgroundColor: c.down }]} accessibilityRole="button" accessibilityLabel="Sell at market">
             <Text style={[styles.quickLabel, { color: '#fff' }]}>SELL</Text>
@@ -206,6 +266,15 @@ export function ChartsScreen() {
           </Pressable>
         </View>
       )}
+      {liveMode && (
+        <View style={[styles.feedStatus, { borderColor: c.border }]}>
+          <Text style={{ color: feedStatus === 'connected' ? c.up : c.down, fontWeight: '700' }}>
+            {feedStatus === 'connected'
+              ? `MT5 live · ${availableSymbols.length} symbols`
+              : feedStatus === 'connecting' ? 'Connecting to MT5 live prices…' : 'MT5 live feed unavailable'}
+          </Text>
+        </View>
+      )}
       <View style={[styles.frames, { borderColor: c.border }]}>
         {(Object.keys(TIMEFRAMES) as Timeframe[]).map((t) => (
           <Pressable key={t} onPress={() => setTimeframe(t)} style={[styles.frame, t === timeframe && { borderBottomColor: c.accent }]}>
@@ -214,7 +283,15 @@ export function ChartsScreen() {
         ))}
       </View>
       <View style={{ flex: 1 }}>
-        {tileMode ? (
+        {liveMode && (!chartAvailable || historyLoading || historyError) ? (
+          <View style={styles.marketMessage}>
+            <Text style={{ color: c.muted, textAlign: 'center' }}>
+              {!chartAvailable
+                ? 'This symbol has no current quote from the connected MT5 terminal.'
+                : historyLoading ? 'Loading real MT5 candle history…' : historyError}
+            </Text>
+          </View>
+        ) : tileMode ? (
           <View style={styles.tileGrid}>
             {tileSymbols.map((tileSymbol) => (
               <Pressable
@@ -261,7 +338,7 @@ export function ChartsScreen() {
             />
             <View pointerEvents="none" style={[styles.chartInfo, { backgroundColor: c.bg }]}>
               <Text style={{ color: c.text, fontSize: 11, fontWeight: '700' }}>{symbol} · {timeframe}</Text>
-              <Text style={{ color: c.muted, fontSize: 10 }}>{INSTRUMENTS[symbol].description} · simulated</Text>
+              <Text style={{ color: c.muted, fontSize: 10 }}>{INSTRUMENTS[symbol].description} · {liveMode ? 'MT5 live' : 'simulated'}</Text>
             </View>
           </>
         )}
@@ -300,9 +377,10 @@ export function ChartsScreen() {
         </View>
       </Sheet>
       <Sheet visible={picking} onClose={() => setPicking(false)} title="Symbol">
-        {SYMBOLS.map((s) => (
+        {SYMBOLS.filter((s) => !liveMode || availableSymbols.includes(s)).map((s) => (
           <SheetItem key={s} label={s} checked={s === symbol} onPress={() => { setChartSymbol(s); setPicking(false); }} />
         ))}
+        {liveMode && availableSymbols.length === 0 && <Text style={{ color: c.muted, padding: 16 }}>No MT5 symbols are available yet.</Text>}
       </Sheet>
     </Screen>
   );
@@ -317,6 +395,8 @@ const styles = StyleSheet.create({
   secondaryTools: { flexDirection: 'row', alignItems: 'center' },
   toolbarButton: { width: 48, height: 44, alignItems: 'center', justifyContent: 'center' },
   frames: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth },
+  feedStatus: { paddingHorizontal: 10, paddingVertical: 5, borderBottomWidth: StyleSheet.hairlineWidth },
+  marketMessage: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20 },
   frame: { flex: 1, alignItems: 'center', paddingVertical: 8, borderBottomWidth: 2, borderBottomColor: 'transparent' },
   quickTrade: { flexDirection: 'row', alignItems: 'stretch', borderBottomWidth: StyleSheet.hairlineWidth },
   quickAction: { flex: 3, justifyContent: 'space-between', alignItems: 'stretch', minHeight: 52, paddingHorizontal: 7, paddingVertical: 3 },

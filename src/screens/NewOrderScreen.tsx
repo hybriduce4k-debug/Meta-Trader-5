@@ -26,6 +26,9 @@ export function NewOrderScreen() {
   const { bottom } = useSafeAreaInsets();
   const quote = useMarketStore((s) => s.quotes[symbol]);
   const ticks = useMarketStore((s) => s.ticks[symbol]);
+  const feedStatus = useMarketStore((s) => s.feedStatus);
+  const availableSymbols = useMarketStore((s) => s.availableSymbols);
+  const marketDataMode = useTradingStore((s) => s.marketDataMode);
   const openMarket = useTradingStore((s) => s.openMarket);
   const placePending = useTradingStore((s) => s.placePending);
   const showToast = useUiStore((s) => s.showToast);
@@ -44,12 +47,20 @@ export function NewOrderScreen() {
   const pending = type !== 'market';
   const volume = parseNumber(lots) ?? 0;
   const defaultSide = pending ? sideOf(type) : 'buy';
+  const marketAvailable = marketDataMode !== 'mt5'
+    || (feedStatus === 'connected' && availableSymbols.includes(symbol));
   const slBase = defaultSide === 'buy' ? quote.bid - stopOffset : quote.ask + stopOffset;
   const tpBase = defaultSide === 'buy' ? quote.ask + stopOffset : quote.bid - stopOffset;
 
   const bumpLots = (delta: number) => setLots(Math.min(100, Math.max(0.01, volume + delta)).toFixed(2));
 
   const submit = (side: Side) => {
+    if (!marketAvailable) {
+      setError(feedStatus === 'connected'
+        ? `${symbol} has no live quote from the connected MT5 terminal.`
+        : 'Connect the MT5 live market before placing simulated trades.');
+      return;
+    }
     const request = { symbol, lots: volume, sl: parseNumber(sl), tp: parseNumber(tp) };
     let result: string | null;
     let confirmation: string;
@@ -88,22 +99,33 @@ export function NewOrderScreen() {
             />
             {[0.01, 0.1].map((d) => <Step key={d} label={`+${d}`} onPress={() => bumpLots(d)} />)}
           </View>
-          <View style={styles.quotes}>
-            <SplitPriceText price={quote.bid} digits={digits} color={c.accent} scale={1.15} />
-            <SplitPriceText price={quote.ask} digits={digits} color={c.down} scale={1.15} />
-          </View>
-          <PriceField label="Price" value={pending ? price : ''} onChange={setPrice} base={quote.bid} step={step} digits={digits} editable={pending} />
-          <PriceField label="SL" value={sl} onChange={setSl} base={slBase} step={step} digits={digits} underline="#EF4444" />
-          <PriceField label="TP" value={tp} onChange={setTp} base={tpBase} step={step} digits={digits} underline="#2196F3" />
-          <TickChart ticks={ticks} />
+          {marketAvailable ? (
+            <>
+              {marketDataMode === 'mt5' && <Text style={{ color: c.up, textAlign: 'center' }}>Live MT5 quote · simulated order</Text>}
+              <View style={styles.quotes}>
+                <SplitPriceText price={quote.bid} digits={digits} color={c.accent} scale={1.15} />
+                <SplitPriceText price={quote.ask} digits={digits} color={c.down} scale={1.15} />
+              </View>
+              <PriceField label="Price" value={pending ? price : ''} onChange={setPrice} base={quote.bid} step={step} digits={digits} editable={pending} />
+              <PriceField label="SL" value={sl} onChange={setSl} base={slBase} step={step} digits={digits} underline="#EF4444" />
+              <PriceField label="TP" value={tp} onChange={setTp} base={tpBase} step={step} digits={digits} underline="#2196F3" />
+              <TickChart ticks={ticks} />
+            </>
+          ) : (
+            <Text style={{ color: c.down, textAlign: 'center', padding: 18 }}>
+              {feedStatus === 'connected'
+                ? `${symbol} is not available from the connected MT5 terminal.`
+                : 'MT5 live quote unavailable. Start the local bridge and connect the terminal.'}
+            </Text>
+          )}
           {error && <Text style={{ color: c.down, textAlign: 'center', padding: 8 }}>{error}</Text>}
         </ScrollView>
       </KeyboardAvoidingView>
       <View style={{ flexDirection: 'row', paddingBottom: bottom }}>
         {type === 'market' ? (
           <>
-            <Action label="SELL" sub={quote.bid.toFixed(digits)} color={c.down} onPress={() => submit('sell')} />
-            <Action label="BUY" sub={quote.ask.toFixed(digits)} color={c.accent} onPress={() => submit('buy')} />
+            <Action label="SELL" sub={marketAvailable ? quote.bid.toFixed(digits) : 'quote unavailable'} color={c.down} onPress={() => submit('sell')} disabled={!marketAvailable} />
+            <Action label="BUY" sub={marketAvailable ? quote.ask.toFixed(digits) : 'quote unavailable'} color={c.accent} onPress={() => submit('buy')} disabled={!marketAvailable} />
           </>
         ) : (
           <Action
@@ -111,6 +133,7 @@ export function NewOrderScreen() {
             sub="simulated pending order"
             color={sideOf(type) === 'buy' ? c.accent : c.down}
             onPress={() => submit(sideOf(type))}
+            disabled={!marketAvailable}
           />
         )}
       </View>
@@ -132,9 +155,9 @@ function Step({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
-function Action({ label, sub, color, onPress }: { label: string; sub: string; color: string; onPress: () => void }) {
+function Action({ label, sub, color, onPress, disabled = false }: { label: string; sub: string; color: string; onPress: () => void; disabled?: boolean }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" style={[styles.action, { backgroundColor: color }]}>
+    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityState={{ disabled }} style={[styles.action, { backgroundColor: color, opacity: disabled ? 0.5 : 1 }]}>
       <Text style={{ color: '#fff', fontWeight: '800' }}>{label}</Text>
       <Text style={[tabular, { color: '#fff' }]}>{sub}</Text>
     </Pressable>

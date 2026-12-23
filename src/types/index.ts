@@ -53,6 +53,7 @@ export interface Position {
   swap: number;
   commission: number;
   demoBot?: boolean;
+  demoBotMarketDriven?: boolean;
   demoBotCloseAt?: number;
 }
 

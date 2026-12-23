@@ -1,12 +1,32 @@
-# PipLab: trading simulator (academic project)
+# PipLab: MT5-style trading simulator
 
 An Expo (SDK 54) + TypeScript + Expo Router app with an MT5-style mobile layout.
-Every price is randomly generated and all money is virtual. It is not affiliated with MetaQuotes.
+The market source can be switched between the connected desktop MT5 terminal and locally
+simulated prices. PipLab orders and account balances remain virtual; it is not affiliated
+with MetaQuotes.
 
 ## Run
 
     npm install
     npx expo start      # press w for web, or open in an Expo Go build that supports SDK 54
+
+## Read-only MT5 live quotes
+
+On Windows, keep the desktop MetaTrader 5 terminal open and connected to the broker
+whose prices you want. Install and start the local, read-only quote bridge:
+
+    py -3.14 -m pip install -r mt5-bridge\requirements.txt
+    py -3.14 mt5-bridge\server.py
+
+The bridge listens only on `127.0.0.1:4174`. In PipLab Settings, turn on **MT5 live
+prices**. It reads current bid/ask quotes and candle history from the terminal; supported
+symbols are enabled in MT5 Market Watch as needed. PipLab orders remain simulated, and
+trade actions are blocked while the feed is disconnected or a symbol has no current
+quote. The bridge does not read or store account credentials and does not send orders.
+
+The hosted PipLab page can use this local bridge only in a browser on the same computer
+as the MT5 terminal. Mobile devices and other computers cannot reach that loopback-only
+service; a separate secured quote relay is needed for those.
 
 ## TradeX demo balance sync
 
@@ -62,15 +82,16 @@ it is not a multi-user account service and does not connect to live brokers or r
 
 ## Simulated auto-trading bot
 
-The auto bot is off by default. Start or stop it from the navigation drawer.
+The auto bot is off by default. Start or stop it from Settings.
 It trades 0.01 lots on XAUUSD, with at most one open position and a 30-second
-duration. For demonstration only, each completed bot trade settles for a
-simulated $0.25 profit (about $0.50 per minute while continuously running);
-open bot P/L is floored at zero. Manual trades remain market-based. This
-guaranteed-profit simulation is not market-driven and does not predict real
-trading results. The bot pauses new entries if marked-to-market equity falls 1%
-below that day's starting balance, but lets an open position settle. Synthetic
-results appear in Trade history; previously recorded results are unchanged.
+duration. With simulated prices, each completed bot trade settles for a
+simulated $0.25 profit (about $0.50 per minute while continuously running) and
+open bot P/L is floored at zero. With MT5 live prices, new bot positions use the
+live quote and close at the current quote after their duration, so virtual P/L
+can be positive or negative. Neither mode sends real orders. The bot pauses new
+entries if marked-to-market equity falls 1% below that day's starting balance,
+but lets an open position settle. Synthetic results appear in Trade history;
+previously recorded results are unchanged.
 
 ## MT5-style chart controls
 
@@ -116,8 +137,9 @@ the new balance through the shared bridge.
 - Buys open at ask and close at bid; sells open at bid and close at ask.
 - S/L, T/P and pending orders fill at the current tick price, so they can slip.
 - There is no automatic stop-out, swap or commission.
-- Prices only move while the app is running. Past candles are generated at startup,
-  separately for each timeframe.
+- Prices update while the app is running. In simulated mode, past candles are generated
+  at startup separately for each timeframe; in MT5 mode, charts load candle history
+  from the connected terminal.
 
 
 RUN ; Set-Location 'D:\Projects\mt5-mobile\piplab'

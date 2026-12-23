@@ -1,6 +1,6 @@
 import type { Instrument, SymbolName, Timeframe } from '../types';
 
-// Starting prices are illustrative only; nothing here comes from a market feed.
+// Starting prices are for simulated mode; MT5 live mode replaces them with terminal quotes.
 export const INSTRUMENTS: Record<SymbolName, Instrument> = {
   XAGUSD: { symbol: 'XAGUSD', description: 'Silver vs US Dollar', digits: 3, contractSize: 5000, quote: 'USD', base: 'XAG', spreadPoints: 30, startPrice: 32.5, volatility: 0.00012 },
   XAUUSD: { symbol: 'XAUUSD', description: 'Gold vs US Dollar', digits: 2, contractSize: 100, quote: 'USD', base: 'XAU', spreadPoints: 25, startPrice: 4200, volatility: 0.0001 },

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { FlatList, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { Text, TextInput } from '../components/AppText';
 import { Button, Screen, Sheet, SheetItem, TopBar } from '../components/ui';
+import { useMarketStore } from '../store/useMarketStore';
 import { useTradingStore } from '../store/useTradingStore';
 import { useUiStore } from '../store/useUiStore';
 import { tabular, useColors } from '../theme';
@@ -35,7 +36,7 @@ const NEWS = [
   ['How spreads work', 'The spread is the gap between bid and ask. A new position starts slightly negative by that amount.'],
   ['Margin and leverage', 'Leverage lowers the margin needed to open a trade, but profit and loss still apply to the full position size.'],
   ['Stop Loss and Take Profit', 'These close a position automatically when the price reaches your level.'],
-  ['About these prices', 'Every price in this app is randomly generated. It does not reflect any real market.'],
+  ['About these prices', 'Use simulated prices or read-only quotes from a connected desktop MT5 terminal. PipLab account balances and orders always remain simulated.'],
 ];
 
 export function NewsScreen() {
@@ -59,11 +60,16 @@ export function SettingsScreen() {
   const c = useColors();
   const dark = useTradingStore((s) => s.dark);
   const toggleDark = useTradingStore((s) => s.toggleDark);
+  const marketDataMode = useTradingStore((s) => s.marketDataMode);
+  const setMarketDataMode = useTradingStore((s) => s.setMarketDataMode);
   const demoBotEnabled = useTradingStore((s) => s.demoBotEnabled);
   const setDemoBotEnabled = useTradingStore((s) => s.setDemoBotEnabled);
   const reset = useTradingStore((s) => s.resetAccount);
   const balance = useTradingStore((s) => s.balance);
   const setStartingBalance = useTradingStore((s) => s.setStartingBalance);
+  const feedStatus = useMarketStore((s) => s.feedStatus);
+  const feedError = useMarketStore((s) => s.feedError);
+  const availableSymbols = useMarketStore((s) => s.availableSymbols);
   const showToast = useUiStore((s) => s.showToast);
   const [confirming, setConfirming] = useState(false);
   const [settingBalance, setSettingBalance] = useState(false);
@@ -95,6 +101,30 @@ export function SettingsScreen() {
       <View style={[styles.row, styles.toggle, { borderColor: c.border }]}>
         <Text style={{ color: c.text, fontSize: 16 }}>Dark Mode</Text>
         <Switch value={dark} onValueChange={toggleDark} accessibilityLabel="Dark mode" />
+      </View>
+      <View style={[styles.row, styles.toggle, { borderColor: c.border }]}>
+        <View style={{ flex: 1, paddingRight: 12 }}>
+          <Text style={{ color: c.text, fontSize: 16 }}>MT5 live prices</Text>
+          <Text style={{ color: c.muted }}>Quotes come from the connected desktop terminal; orders remain simulated.</Text>
+        </View>
+        <Switch
+          value={marketDataMode === 'mt5'}
+          onValueChange={(enabled) => {
+            setMarketDataMode(enabled ? 'mt5' : 'simulated');
+            showToast(enabled ? 'Using MT5 live prices; orders remain simulated' : 'Using simulated market prices');
+          }}
+          accessibilityLabel="Use MT5 live prices"
+        />
+      </View>
+      <View style={styles.row}>
+        <Text style={{ color: c.text, fontWeight: '700' }}>
+          {feedStatus === 'connected'
+            ? `MT5 connected · ${availableSymbols.length} supported symbols`
+            : feedStatus === 'connecting' ? 'Connecting to MT5…'
+              : feedStatus === 'disconnected' ? 'MT5 feed disconnected' : 'Using simulated prices'}
+        </Text>
+        {feedError ? <Text style={{ color: c.down }}>{feedError}</Text> : null}
+        <Text style={{ color: c.muted }}>The local read-only bridge must run on this computer. Only symbols available from MT5 are shown in live mode.</Text>
       </View>
       <View style={styles.row}>
         <Text style={{ color: c.text, fontWeight: '700' }}>Auto Bot</Text>
@@ -169,7 +199,7 @@ export function UserGuideScreen() {
         <View style={[styles.row, { borderColor: c.border }]}>
           <Text style={{ color: c.text, fontWeight: '700' }}>Demo account</Text>
           <Text style={{ color: c.muted }}>
-            Prices, balances, orders, and trade history in this app are simulated. No live broker account or real-money trading is connected.
+            MT5 live mode reads prices only. Balances, orders, and trade history remain simulated; PipLab does not place real broker orders or sync a live account.
           </Text>
         </View>
       </ScrollView>
@@ -188,7 +218,7 @@ export function AboutScreen() {
           An MT5-inspired mobile trading simulator for learning and practice.
         </Text>
         <Text style={{ color: c.muted }}>
-          Market prices and account activity are generated locally for demonstration and do not represent real markets or a connected broker.
+          Quotes can come from the connected desktop MT5 terminal or from the local simulator. PipLab balances and trades are virtual, and the app does not send orders to a broker.
         </Text>
       </View>
     </Screen>

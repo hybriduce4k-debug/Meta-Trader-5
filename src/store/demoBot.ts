@@ -62,10 +62,11 @@ export function getDemoBotSignal(bids: readonly number[]): Side | null {
   return null;
 }
 
-export function createDemoBotOrder(side: Side, closeAt: number): OrderRequest & {
+export function createDemoBotOrder(side: Side, closeAt: number, marketDriven = false): OrderRequest & {
   side: Side;
   demoBot: true;
   demoBotCloseAt: number;
+  demoBotMarketDriven?: boolean;
 } {
   return {
     symbol: DEMO_BOT_CONFIG.symbol,
@@ -73,6 +74,7 @@ export function createDemoBotOrder(side: Side, closeAt: number): OrderRequest & 
     lots: DEMO_BOT_CONFIG.lots,
     demoBot: true,
     demoBotCloseAt: closeAt,
+    ...(marketDriven ? { demoBotMarketDriven: true } : {}),
   };
 }
 

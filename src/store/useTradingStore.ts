@@ -11,9 +11,12 @@ import {
 } from './demoBot';
 import { useMarketStore } from './useMarketStore';
 
+export type MarketDataMode = 'simulated' | 'mt5';
+
 interface Settings {
   dark: boolean;
   advancedQuotes: boolean;
+  marketDataMode: MarketDataMode;
   demoBotEnabled: boolean;
   demoBotDurationSeconds: number;
   demoBotTradesCompleted: number;
@@ -36,10 +39,12 @@ interface Actions {
   markMessagesRead: () => void;
   toggleDark: () => void;
   toggleAdvanced: () => void;
+  setMarketDataMode: (mode: MarketDataMode) => void;
   setDemoBotEnabled: (enabled: boolean) => void;
   setDemoBotDurationSeconds: (seconds: number) => void;
   setDemoBotRiskState: (day: string, startBalance: number, stopped: boolean) => void;
   settleDemoBotPosition: (id: number) => string | null;
+  settleDemoBotPositionAtMarket: (id: number) => string | null;
   setStartingBalance: (balance: number) => string | null;
   restoreBalanceFromTradex: (balance: number, updatedAt: number) => void;
   setTradexLogin: (login: string) => void;
@@ -60,10 +65,24 @@ export const useTradingStore = create<TradingStore>()(
         set({ ...result.state, balanceUpdatedAt });
         return null;
       };
+      const liveQuoteError = (symbol: SymbolName) => {
+        if (get().marketDataMode !== 'mt5') return null;
+        const market = useMarketStore.getState();
+        if (market.feedStatus !== 'connected') return 'MT5 live prices are not connected.';
+        if (!market.availableSymbols.includes(symbol)) return `${symbol} is not available from the connected MT5 terminal.`;
+        if (get().positions.some((position) => !market.availableSymbols.includes(position.symbol))) {
+          return 'An open position has no MT5 quote. Switch to simulated prices to manage it.';
+        }
+        if (get().orders.some((order) => !market.availableSymbols.includes(order.symbol))) {
+          return 'A pending order has no MT5 quote. Cancel it or switch to simulated prices.';
+        }
+        return null;
+      };
       return {
         ...engine.initialAccount(Date.now()),
         dark: false,
         advancedQuotes: true,
+        marketDataMode: 'mt5',
         demoBotEnabled: false,
         demoBotDurationSeconds: DEMO_BOT_CONFIG.defaultDurationSeconds,
         demoBotTradesCompleted: 0,
@@ -74,23 +93,43 @@ export const useTradingStore = create<TradingStore>()(
         tradexLogin: null,
         watchlist: SYMBOLS,
 
-        openMarket: (req) => apply(engine.openMarket(get(), quotes(), req, Date.now())),
-        placePending: (req) => apply(engine.placePending(get(), quotes(), req, Date.now())),
+        openMarket: (req) => {
+          const error = liveQuoteError(req.symbol);
+          return error ?? apply(engine.openMarket(get(), quotes(), req, Date.now()));
+        },
+        placePending: (req) => {
+          const error = liveQuoteError(req.symbol);
+          return error ?? apply(engine.placePending(get(), quotes(), req, Date.now()));
+        },
         closePosition: (id) => {
-          if (get().positions.some((position) => position.id === id && position.demoBot)) {
+          const position = get().positions.find((item) => item.id === id);
+          if (position?.demoBot) {
             return 'Synthetic bot positions settle automatically';
+          }
+          if (position) {
+            const error = liveQuoteError(position.symbol);
+            if (error) return error;
           }
           return apply(engine.closePosition(get(), quotes(), id, Date.now()));
         },
         modifyPosition: (id, sl, tp) => {
-          if (get().positions.some((position) => position.id === id && position.demoBot)) {
+          const position = get().positions.find((item) => item.id === id);
+          if (position?.demoBot) {
             return 'Synthetic bot positions cannot be modified';
+          }
+          if (position) {
+            const error = liveQuoteError(position.symbol);
+            if (error) return error;
           }
           return apply(engine.modifyPosition(get(), quotes(), id, sl, tp, Date.now()));
         },
         cancelOrder: (id) => set(engine.cancelOrder(get(), id, Date.now())),
         onTick: () => {
           const state = get();
+          const market = useMarketStore.getState();
+          if (state.marketDataMode === 'mt5'
+            && (state.positions.some((position) => !market.availableSymbols.includes(position.symbol))
+              || state.orders.some((order) => !market.availableSymbols.includes(order.symbol)))) return;
           const next = engine.processTick(state, quotes(), Date.now());
           // Only write (and persist) when something actually happened.
           if (next !== state) {
@@ -106,6 +145,7 @@ export const useTradingStore = create<TradingStore>()(
         },
         toggleDark: () => set({ dark: !get().dark }),
         toggleAdvanced: () => set({ advancedQuotes: !get().advancedQuotes }),
+        setMarketDataMode: (marketDataMode) => set({ marketDataMode }),
         setDemoBotEnabled: (demoBotEnabled) => set({ demoBotEnabled }),
         setDemoBotDurationSeconds: (seconds) => set({ demoBotDurationSeconds: normalizeDemoBotDuration(seconds) }),
         setDemoBotRiskState: (demoBotRiskDay, demoBotDayStartBalance, demoBotStoppedToday) => {
@@ -116,6 +156,7 @@ export const useTradingStore = create<TradingStore>()(
           const state = get();
           const position = state.positions.find((item) => item.id === id && item.demoBot);
           if (!position) return 'Auto bot position is no longer open';
+          if (position.demoBotMarketDriven) return 'This auto bot position must settle against its current market quote';
           const marketQuotes = quotes();
           const closePrice = getDemoBotSettlementPrice(position.side, position.openPrice);
           const settlementQuotes = {
@@ -123,6 +164,23 @@ export const useTradingStore = create<TradingStore>()(
             [position.symbol]: { ...marketQuotes[position.symbol], bid: closePrice, ask: closePrice },
           };
           const result = engine.closePosition(state, settlementQuotes, id, Date.now(), 'tp');
+          if (!result.ok) return result.error;
+          set({
+            ...result.state,
+            balanceUpdatedAt: result.state.balance !== state.balance ? Date.now() : state.balanceUpdatedAt,
+            demoBotTradesCompleted: state.demoBotTradesCompleted + 1,
+          });
+          return null;
+        },
+        settleDemoBotPositionAtMarket: (id) => {
+          const state = get();
+          const position = state.positions.find((item) => item.id === id && item.demoBot);
+          if (!position) return 'Auto bot position is no longer open';
+          if (!position.demoBotMarketDriven) return 'This auto bot position uses synthetic settlement';
+          const market = useMarketStore.getState();
+          if (market.feedStatus !== 'connected') return 'MT5 live prices are not connected.';
+          if (!market.availableSymbols.includes(position.symbol)) return `${position.symbol} is not available from the connected MT5 terminal.`;
+          const result = engine.closePosition(state, quotes(), id, Date.now());
           if (!result.ok) return result.error;
           set({
             ...result.state,
@@ -180,7 +238,7 @@ export const useTradingStore = create<TradingStore>()(
     {
       name: 'piplab-account-v1',
       storage: createJSONStorage(() => AsyncStorage),
-      version: 8,
+      version: 9,
       migrate: (persistedState, version) => {
         const persisted = persistedState as Partial<TradingStore>;
         const resetBalance = version < 7;
@@ -192,6 +250,7 @@ export const useTradingStore = create<TradingStore>()(
         const tradexLogin = typeof persisted.tradexLogin === 'string' && /^\d{1,20}$/.test(persisted.tradexLogin)
           ? persisted.tradexLogin
           : null;
+        const marketDataMode = persisted.marketDataMode === 'simulated' ? 'simulated' : 'mt5';
         const demoBotEnabled = version < 8 ? false : persisted.demoBotEnabled === true;
         const demoBotTradesCompleted = Number.isSafeInteger(persisted.demoBotTradesCompleted)
           && persisted.demoBotTradesCompleted! >= 0
@@ -210,6 +269,7 @@ export const useTradingStore = create<TradingStore>()(
           ...(resetBalance ? { balance: INITIAL_DEPOSIT } : {}),
           balanceUpdatedAt,
           tradexLogin,
+          marketDataMode,
           demoBotEnabled,
           demoBotDurationSeconds: normalizeDemoBotDuration(persisted.demoBotDurationSeconds ?? DEMO_BOT_CONFIG.defaultDurationSeconds),
           demoBotTradesCompleted,
