@@ -59,6 +59,8 @@ export function SettingsScreen() {
   const c = useColors();
   const dark = useTradingStore((s) => s.dark);
   const toggleDark = useTradingStore((s) => s.toggleDark);
+  const demoBotEnabled = useTradingStore((s) => s.demoBotEnabled);
+  const setDemoBotEnabled = useTradingStore((s) => s.setDemoBotEnabled);
   const reset = useTradingStore((s) => s.resetAccount);
   const balance = useTradingStore((s) => s.balance);
   const setStartingBalance = useTradingStore((s) => s.setStartingBalance);
@@ -93,6 +95,21 @@ export function SettingsScreen() {
       <View style={[styles.row, styles.toggle, { borderColor: c.border }]}>
         <Text style={{ color: c.text, fontSize: 16 }}>Dark Mode</Text>
         <Switch value={dark} onValueChange={toggleDark} accessibilityLabel="Dark mode" />
+      </View>
+      <View style={styles.row}>
+        <Text style={{ color: c.text, fontWeight: '700' }}>Auto Bot</Text>
+        <Text style={{ color: c.muted }}>
+          {demoBotEnabled ? 'Running — new simulated trades may open.' : 'Paused — open bot trades will settle.'}
+        </Text>
+        <Button
+          label={demoBotEnabled ? 'Pause Auto Bot' : 'Start Auto Bot'}
+          color={demoBotEnabled ? c.down : c.accent}
+          onPress={() => {
+            const enabled = !demoBotEnabled;
+            setDemoBotEnabled(enabled);
+            showToast(enabled ? 'Auto bot started' : 'Auto bot stopped; open bot trades will settle');
+          }}
+        />
       </View>
       <View style={styles.row}>
         <Text style={{ color: c.text, fontWeight: '700' }}>Shared demo balance</Text>

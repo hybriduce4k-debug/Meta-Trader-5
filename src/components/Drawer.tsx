@@ -5,19 +5,16 @@ import { Text } from './AppText';
 import { useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUiStore } from '../store/useUiStore';
-import { useTradingStore } from '../store/useTradingStore';
 import { useColors } from '../theme';
-import { ACCOUNT, LEVERAGE } from '../utils/instruments';
+import { ACCOUNT } from '../utils/instruments';
 import { afterSheetCloses, IconButton, Sheet, SheetItem, type IconName } from './ui';
 
 type DrawerItem =
   | { label: string; icon: IconName; href: Href }
-  | { label: string; icon: IconName; externalUrl: string }
-  | { label: string; icon: IconName; toggleDemoBot: true };
+  | { label: string; icon: IconName; externalUrl: string };
 
 const ITEMS: DrawerItem[] = [
   { label: 'Trade', icon: 'trending-up-outline', href: '/trade' },
-  { label: 'Auto trading bot', icon: 'play-circle-outline', toggleDemoBot: true },
   { label: 'News', icon: 'newspaper-outline', href: '/news' },
   { label: 'Mailbox', icon: 'mail-outline', href: '/messages' },
   { label: 'Journal', icon: 'document-text-outline', href: '/journal' },
@@ -34,9 +31,6 @@ export function Drawer() {
   const { top } = useSafeAreaInsets();
   const open = useUiStore((s) => s.drawerOpen);
   const setDrawer = useUiStore((s) => s.setDrawer);
-  const showToast = useUiStore((s) => s.showToast);
-  const demoBotEnabled = useTradingStore((s) => s.demoBotEnabled);
-  const setDemoBotEnabled = useTradingStore((s) => s.setDemoBotEnabled);
   const [managingAccounts, setManagingAccounts] = useState(false);
   const close = () => setDrawer(false);
   const openAccountManager = () => {
@@ -63,32 +57,21 @@ export function Drawer() {
                   <Ionicons name="person-circle-outline" size={46} color={c.accent} />
                   <View style={styles.accountIdentity}>
                     <Text style={{ color: c.text, fontSize: 17, fontWeight: '700' }}>{ACCOUNT.name}</Text>
-                    <Text style={{ color: c.muted }}>{ACCOUNT.id} · {ACCOUNT.server}</Text>
+                    <Text style={{ color: c.muted }}>{ACCOUNT.id} · {ACCOUNT.server.replace('Demo', 'Real')}</Text>
                   </View>
                   <IconButton icon="search-outline" label="Manage accounts" onPress={openAccountManager} />
                 </View>
                 <Pressable onPress={openAccountManager} accessibilityRole="button" style={styles.manageAccounts}>
                   <Text style={{ color: c.accent, fontWeight: '600' }}>Manage accounts</Text>
                 </Pressable>
-                <Text style={{ color: c.muted }}>Leverage 1:{LEVERAGE} · simulated funds</Text>
               </View>
               {ITEMS.map((item) => (
                 <SheetItem
                   key={item.label}
-                  icon={'toggleDemoBot' in item
-                    ? demoBotEnabled ? 'pause-circle-outline' : 'play-circle-outline'
-                    : item.icon}
-                  label={'toggleDemoBot' in item
-                    ? demoBotEnabled ? 'Stop Auto Bot' : 'Start Auto Bot'
-                    : item.label}
-                  checked={'toggleDemoBot' in item && demoBotEnabled}
+                  icon={item.icon}
+                  label={item.label}
                   onPress={() => {
-                    if ('toggleDemoBot' in item) {
-                      const enabled = !demoBotEnabled;
-                      setDemoBotEnabled(enabled);
-                      close();
-                      showToast(enabled ? 'Auto bot started' : 'Auto bot stopped; open bot trades will settle');
-                    } else if ('href' in item) {
+                    if ('href' in item) {
                       close();
                       router.navigate(item.href);
                     } else {

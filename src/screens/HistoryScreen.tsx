@@ -10,7 +10,6 @@ import { tabular, useColors } from '../theme';
 import type { SymbolName } from '../types';
 import { formatDateTime, formatMoney } from '../utils/format';
 import { INITIAL_DEPOSIT, INSTRUMENTS, SYMBOLS } from '../utils/instruments';
-import { summarizeDemoBotHistory } from '../store/demoBot';
 
 const PERIODS = ['Today', 'Last Week', 'All'] as const;
 type Period = (typeof PERIODS)[number];
@@ -44,8 +43,6 @@ export function HistoryScreen() {
     () => history.filter((deal) => deal.closeTime >= from && (!symbol || deal.symbol === symbol)),
     [history, from, symbol],
   );
-  const botSummary = useMemo(() => summarizeDemoBotHistory(filteredDeals), [filteredDeals]);
-  const botWinRate = botSummary.winRate === null ? '—' : `${botSummary.winRate.toFixed(0)}%`;
   const deals = useMemo(
     () => [...filteredDeals].sort((a, b) => oldestFirst ? a.closeTime - b.closeTime : b.closeTime - a.closeTime),
     [filteredDeals, oldestFirst],
@@ -111,26 +108,6 @@ export function HistoryScreen() {
             <Text style={[styles.summaryValue, tabular, { color: value < 0 ? c.down : c.text }]}>{formatMoney(value)}</Text>
           </View>
         ))}
-      </View>
-
-      <View
-        accessibilityLabel={`Synthetic auto bot: ${botSummary.closed} closed, ${botSummary.wins} wins, ${botSummary.losses} losses, recorded win rate ${botSummary.winRate === null ? 'not available' : `${botSummary.winRate.toFixed(0)} percent`}, profit ${formatMoney(botSummary.profit)} dollars`}
-        style={[styles.botSummary, { backgroundColor: c.bg2, borderColor: c.border }]}
-      >
-        <View style={styles.botSummaryHeader}>
-          <Text style={[styles.botSummaryTitle, { color: c.text }]}>Auto bot · guaranteed-profit simulation</Text>
-          <Text style={[styles.botSummaryProfit, tabular, { color: botSummary.profit < 0 ? c.down : c.up }]}>
-            {formatMoney(botSummary.profit)} USD
-          </Text>
-        </View>
-        <Text style={[styles.botSummaryDetail, { color: c.muted }]}>
-          {botSummary.closed === 0
-            ? 'No closed bot trades in the current filters.'
-            : `${botSummary.closed} closed · ${botSummary.wins} wins · ${botSummary.losses} losses · ${botWinRate} recorded win rate`}
-        </Text>
-        <Text style={[styles.botSummaryDetail, { color: c.muted }]}>
-          Bot trades settle for a simulated $0.25 profit; open bot P/L never shows a loss. Manual trades remain market-based.
-        </Text>
       </View>
 
       <FlatList
@@ -210,11 +187,6 @@ const styles = StyleSheet.create({
   currencyMark: { position: 'absolute', fontSize: 11, fontWeight: '700', paddingHorizontal: 2 },
   summary: { paddingHorizontal: 16, paddingVertical: 6 },
   summaryLine: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 7 },
-  botSummary: { marginHorizontal: 12, marginTop: 8, marginBottom: 4, padding: 10, borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, gap: 3 },
-  botSummaryHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  botSummaryTitle: { fontFamily: 'RobotoCondensed_700Bold', fontSize: 17 },
-  botSummaryProfit: { fontFamily: 'RobotoCondensed_700Bold', fontSize: 16 },
-  botSummaryDetail: { fontFamily: 'RobotoCondensed_400Regular', fontSize: 14, lineHeight: 18 },
   summaryLabel: { fontFamily: 'RobotoCondensed_700Bold', fontSize: 19 },
   leader: { flex: 1, height: 1, borderBottomWidth: 2, borderStyle: 'dotted', marginTop: 7 },
   summaryValue: { fontFamily: 'RobotoCondensed_700Bold', fontSize: 19, textAlign: 'right' },
