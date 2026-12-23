@@ -56,7 +56,6 @@ export function useMarketEngine() {
       const market = useMarketStore.getState();
       const now = Date.now();
       if (!market.ready) return;
-      if (!account.demoBotControlConnected) return;
       if (account.marketDataMode === 'mt5'
         && (market.feedStatus !== 'connected' || !market.availableSymbols.includes(account.demoBotSymbol))) return;
       if (account.demoBotRestartId !== lastRestartId) {

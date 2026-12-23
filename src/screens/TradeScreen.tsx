@@ -13,15 +13,18 @@ import { useSharedTradesStore } from '../store/sharedTrades';
 import { useUiStore } from '../store/useUiStore';
 import { fontFamily, tabular, useColors } from '../theme';
 import type { Order, Position } from '../types';
-import type { MirroredPosition } from '../store/sharedTrades';
+import type { MirroredHistoryDeal, MirroredPosition } from '../store/sharedTrades';
 import { formatDateTime, formatMoney } from '../utils/format';
 import { INSTRUMENTS } from '../utils/instruments';
 import { closingPrice, floatingProfit } from '../utils/math';
+import type { HistoryDeal } from '../types';
 
 export function TradeScreen() {
   const c = useColors();
   const positions = useTradingStore((s) => s.positions);
   const mirroredPositions = useSharedTradesStore((s) => s.positions);
+  const history = useTradingStore((s) => s.history);
+  const mirroredHistory = useSharedTradesStore((s) => s.history);
   const orders = useTradingStore((s) => s.orders);
   const quotes = useMarketStore((s) => s.quotes);
   const close = useTradingStore((s) => s.closePosition);
@@ -53,7 +56,7 @@ export function TradeScreen() {
   return (
     <Screen>
       <TopBar title="Trade" right={<IconButton icon="add" label="New order" onPress={() => openOrder(chartSymbol)} />} />
-      <ScrollView>
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
         <AccountHeader />
         {section('Positions')}
         {positions.length === 0 && mirroredPositions.length === 0 && <Empty text="No open positions. Tap + to place a simulated order." />}
@@ -83,6 +86,18 @@ export function TradeScreen() {
           </Pressable>
         )}
         {ordersExpanded && orders.map((o) => <OrderRow key={o.id} order={o} onLongPress={() => setOrderMenu(o)} />)}
+        {section('History')}
+        {history.length === 0 && mirroredHistory.length === 0
+          ? <Empty text="No closed trades yet." />
+          : [...history, ...mirroredHistory]
+            .sort((a, b) => b.closeTime - a.closeTime)
+            .slice(0, 50)
+            .map((deal) => (
+              <HistoryRow
+                key={`${'sourceApp' in deal ? deal.sourceApp : 'piplab'}:${deal.id}:${deal.openTime}:${deal.closeTime}`}
+                deal={deal}
+              />
+            ))}
       </ScrollView>
 
       <Sheet visible={menu !== null} onClose={() => setMenu(null)} title={menu ? `#${menu.id} ${menu.symbol}, ${menu.side} ${menu.lots}` : ''}>
@@ -235,10 +250,56 @@ function OrderRow({ order: o, onLongPress }: { order: Order; onLongPress: () => 
   );
 }
 
+function HistoryRow({ deal }: { deal: HistoryDeal | MirroredHistoryDeal }) {
+  const c = useColors();
+  const { digits } = INSTRUMENTS[deal.symbol];
+  const sourceSymbol = 'sourceSymbol' in deal && typeof deal.sourceSymbol === 'string'
+    ? deal.sourceSymbol
+    : deal.symbol;
+  const contractType = 'contractType' in deal
+    && (deal.contractType === 'CALL' || deal.contractType === 'PUT' || deal.contractType === 'ACCU')
+    ? deal.contractType
+    : null;
+  const tradeType = contractType === 'CALL' ? 'RISE'
+    : contractType === 'PUT' ? 'FALL'
+      : contractType === 'ACCU' ? 'ACCUMULATOR'
+        : `${deal.side} ${deal.lots.toFixed(2)}`;
+  const sourceLabel = 'sourceApp' in deal
+    ? deal.sourceApp === 'deriv' ? 'Deriv' : 'MT5'
+    : null;
+
+  return (
+    <View
+      accessibilityLabel={`${sourceSymbol} ${tradeType}, closed ${formatDateTime(deal.closeTime)}, profit ${formatMoney(deal.profit)}${sourceLabel ? `, from ${sourceLabel}` : ''}`}
+      style={[styles.historyRow, { borderColor: c.border, backgroundColor: c.bg }]}
+    >
+      <View style={styles.line}>
+        <Text numberOfLines={1} style={{ flex: 1, color: c.text, fontFamily: fontFamily.bold }}>
+          {sourceSymbol} <Text style={{ color: deal.side === 'buy' ? c.accent : c.down }}>{tradeType}</Text>
+          {sourceLabel ? <Text style={{ color: c.muted, fontSize: 11 }}> · {sourceLabel}</Text> : null}
+        </Text>
+        <Text style={[tabular, { color: deal.profit < 0 ? c.down : c.up, fontFamily: fontFamily.bold }]}>
+          {formatMoney(deal.profit)} USD
+        </Text>
+      </View>
+      <View style={styles.line}>
+        <Text style={[tabular, { color: c.muted, fontSize: 12 }]}>
+          {deal.openPrice.toFixed(digits)} → {deal.closePrice.toFixed(digits)}
+          {deal.demoBot ? ' · Bot' : deal.reason === 'manual' ? '' : ` · ${deal.reason}`}
+        </Text>
+        <Text style={[tabular, { color: c.muted, fontSize: 11 }]}>{formatDateTime(deal.closeTime)}</Text>
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  scroll: { flex: 1 },
+  scrollContent: { paddingBottom: 24 },
   section: { paddingHorizontal: 16, paddingVertical: 6, fontWeight: '700', borderBottomWidth: StyleSheet.hairlineWidth },
   sectionToggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 0 },
   row: { paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, gap: 2 },
+  historyRow: { paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, gap: 3 },
   line: { flexDirection: 'row', justifyContent: 'space-between' },
   details: { paddingTop: 8, gap: 4 },
   actions: { flexDirection: 'row', gap: 8, paddingTop: 8 },

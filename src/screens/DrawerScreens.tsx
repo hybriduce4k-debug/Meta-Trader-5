@@ -63,7 +63,6 @@ export function SettingsScreen() {
   const marketDataMode = useTradingStore((s) => s.marketDataMode);
   const setMarketDataMode = useTradingStore((s) => s.setMarketDataMode);
   const demoBotEnabled = useTradingStore((s) => s.demoBotEnabled);
-  const demoBotControlConnected = useTradingStore((s) => s.demoBotControlConnected);
   const demoBotSymbol = useTradingStore((s) => s.demoBotSymbol);
   const demoBotLots = useTradingStore((s) => s.demoBotLots);
   const demoBotMaxPositions = useTradingStore((s) => s.demoBotMaxPositions);
@@ -133,19 +132,15 @@ export function SettingsScreen() {
       <View style={styles.row}>
         <Text style={{ color: c.text, fontWeight: '700' }}>Auto Bot</Text>
         <Text style={{ color: c.muted }}>
-          {!demoBotControlConnected ? 'Waiting for the local bot control bridge.' : demoBotEnabled ? 'Running — new simulated trades may open.' : 'Paused — open bot trades will settle.'}
+          {demoBotEnabled ? 'Running — new simulated trades may open.' : 'Paused — open bot trades will settle.'}
         </Text>
         <Text style={{ color: c.muted }}>
           Shared: {demoBotSymbol} · {demoBotLots.toFixed(2)} lots · up to {demoBotMaxPositions} positions
         </Text>
         <Button
-          label={!demoBotControlConnected ? 'Bot Bridge Offline' : demoBotEnabled ? 'Pause Auto Bot' : 'Start Auto Bot'}
-          color={!demoBotControlConnected ? c.muted : demoBotEnabled ? c.down : c.accent}
+          label={demoBotEnabled ? 'Pause Trading' : 'Start Trading'}
+          color={demoBotEnabled ? c.down : c.accent}
           onPress={() => {
-            if (!demoBotControlConnected) {
-              showToast('Start the local MT5 bridge to control the shared bot');
-              return;
-            }
             const enabled = !demoBotEnabled;
             setDemoBotEnabled(enabled);
             showToast(enabled ? 'Auto bot started' : 'Auto bot stopped; open bot trades will settle');

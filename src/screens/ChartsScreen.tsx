@@ -405,29 +405,6 @@ function QuickTradeButton({
   onPress: () => void;
 }) {
   const formattedPrice = price.toFixed(digits);
-  const previousPrice = useRef(price);
-  const previousFormattedPrice = useRef(formattedPrice);
-  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [flashDirection, setFlashDirection] = useState<'up' | 'down' | null>(null);
-
-  useEffect(() => {
-    const direction = price > previousPrice.current ? 'up' : price < previousPrice.current ? 'down' : null;
-    const displayedPriceChanged = formattedPrice !== previousFormattedPrice.current;
-    previousPrice.current = price;
-    if (!displayedPriceChanged || !direction) return;
-
-    previousFormattedPrice.current = formattedPrice;
-    setFlashDirection(direction);
-    if (flashTimer.current) clearTimeout(flashTimer.current);
-    flashTimer.current = setTimeout(() => {
-      flashTimer.current = null;
-      setFlashDirection(null);
-    }, 180);
-  }, [price, formattedPrice]);
-
-  useEffect(() => () => {
-    if (flashTimer.current) clearTimeout(flashTimer.current);
-  }, []);
 
   return (
     <Pressable
@@ -438,21 +415,7 @@ function QuickTradeButton({
     >
       <Text style={[styles.quickLabel, { color: '#fff' }]}>{label}</Text>
       <View style={styles.quickPriceLine}>
-        <View style={[
-          styles.quickPriceFlash,
-          flashDirection && {
-            backgroundColor: flashDirection === 'up' ? '#1D4ED8' : '#B91C1C',
-          },
-        ]}>
-          <Text style={[tabular, styles.quickPrice, { color: '#fff' }]}>{formattedPrice}</Text>
-          {flashDirection && (
-            <Ionicons
-              name={flashDirection === 'up' ? 'caret-up' : 'caret-down'}
-              size={12}
-              color="#fff"
-            />
-          )}
-        </View>
+        <Text style={[tabular, styles.quickPrice, { color: '#fff' }]}>{formattedPrice}</Text>
       </View>
     </Pressable>
   );
