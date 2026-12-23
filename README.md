@@ -77,6 +77,12 @@ once on upgrade; open positions, trade history, and the bot's cycle progress are
 preserved. When TradeX sync is connected, its linked Demo balance and simulated
 Real-tab display mirror PipLab's balance.
 
+To choose a different shared starting amount, open **Settings → Set Starting
+Balance** in PipLab. This sets an exact USD amount from $1 to $1,000,000,000
+(up to two decimal places), clears open positions and pending orders, preserves
+closed history, and stops the auto bot. The connected Deriv demo account receives
+the new balance through the shared bridge.
+
 ## Check
 
     npm run typecheck

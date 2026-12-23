@@ -1,11 +1,13 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { FlatList, ScrollView, StyleSheet, Switch, View } from 'react-native';
-import { Text } from '../components/AppText';
+import { Text, TextInput } from '../components/AppText';
 import { Button, Screen, Sheet, SheetItem, TopBar } from '../components/ui';
 import { useTradingStore } from '../store/useTradingStore';
+import { useUiStore } from '../store/useUiStore';
 import { tabular, useColors } from '../theme';
-import { formatDateTime } from '../utils/format';
+import { formatDateTime, formatMoney, parseStartingBalance } from '../utils/format';
+import { INITIAL_DEPOSIT, MAX_STARTING_BALANCE, MIN_STARTING_BALANCE } from '../utils/instruments';
 
 const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
@@ -58,7 +60,33 @@ export function SettingsScreen() {
   const dark = useTradingStore((s) => s.dark);
   const toggleDark = useTradingStore((s) => s.toggleDark);
   const reset = useTradingStore((s) => s.resetAccount);
+  const balance = useTradingStore((s) => s.balance);
+  const setStartingBalance = useTradingStore((s) => s.setStartingBalance);
+  const showToast = useUiStore((s) => s.showToast);
   const [confirming, setConfirming] = useState(false);
+  const [settingBalance, setSettingBalance] = useState(false);
+  const [startingBalanceInput, setStartingBalanceInput] = useState('');
+  const [balanceError, setBalanceError] = useState('');
+  const openBalanceForm = () => {
+    setStartingBalanceInput('');
+    setBalanceError('');
+    setSettingBalance(true);
+  };
+  const submitStartingBalance = () => {
+    const amount = parseStartingBalance(startingBalanceInput);
+    if (amount === undefined) {
+      setBalanceError(`Enter an amount from $${formatMoney(MIN_STARTING_BALANCE)} to $${formatMoney(MAX_STARTING_BALANCE)} with up to 2 decimal places.`);
+      return;
+    }
+    const error = setStartingBalance(amount);
+    if (error) {
+      setBalanceError(error);
+      return;
+    }
+    setSettingBalance(false);
+    setStartingBalanceInput('');
+    showToast(`MT5 starting balance updated to $${formatMoney(amount)}; Deriv sync follows when the bridge is connected`);
+  };
   return (
     <Screen>
       <TopBar title="Settings" onBack={goBack} />
@@ -66,10 +94,36 @@ export function SettingsScreen() {
         <Text style={{ color: c.text, fontSize: 16 }}>Dark Mode</Text>
         <Switch value={dark} onValueChange={toggleDark} accessibilityLabel="Dark mode" />
       </View>
-      <Button label="Reset Demo Account ($10,000)" color={c.down} onPress={() => setConfirming(true)} />
+      <View style={styles.row}>
+        <Text style={{ color: c.text, fontWeight: '700' }}>Shared demo balance</Text>
+        <Text style={{ color: c.muted }}>Current: ${formatMoney(balance)} USD</Text>
+        <Text style={{ color: c.muted }}>The connected Deriv demo account mirrors this balance.</Text>
+      </View>
+      <Button label="Set Starting Balance" onPress={openBalanceForm} />
+      <Button label={`Reset Demo Account ($${formatMoney(INITIAL_DEPOSIT)})`} color={c.down} onPress={() => setConfirming(true)} />
       <Sheet visible={confirming} onClose={() => setConfirming(false)} title="Reset the demo account?">
         <SheetItem label="Reset: erase positions, orders, history and logs" color={c.down} onPress={() => { reset(); setConfirming(false); }} />
         <SheetItem label="Cancel" onPress={() => setConfirming(false)} />
+      </Sheet>
+      <Sheet visible={settingBalance} onClose={() => setSettingBalance(false)} title="Set shared starting balance">
+        <View style={styles.balanceForm}>
+          <Text style={{ color: c.muted }}>
+            Sets the exact simulated balance in MT5 and Deriv when the bridge is connected. Open positions and pending orders will be cleared, closed history will be kept, and the auto bot will stop.
+          </Text>
+          <Text style={{ color: c.text, fontWeight: '700', marginTop: 12 }}>Starting balance (USD)</Text>
+          <TextInput
+            value={startingBalanceInput}
+            onChangeText={(value) => { setStartingBalanceInput(value); setBalanceError(''); }}
+            keyboardType="decimal-pad"
+            maxLength={13}
+            placeholder="e.g. 500.00"
+            placeholderTextColor={c.muted}
+            accessibilityLabel="Starting balance in US dollars"
+            style={[styles.balanceInput, tabular, { color: c.text, borderColor: c.border }]}
+          />
+          {balanceError ? <Text style={{ color: c.down }}>{balanceError}</Text> : null}
+          <Button label="Set Balance for MT5 and Deriv" onPress={submitStartingBalance} />
+        </View>
       </Sheet>
     </Screen>
   );
@@ -127,4 +181,6 @@ export function AboutScreen() {
 const styles = StyleSheet.create({
   row: { paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, gap: 2 },
   toggle: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  balanceForm: { padding: 16, gap: 8 },
+  balanceInput: { borderWidth: 1, borderRadius: 6, fontSize: 18, paddingHorizontal: 12, paddingVertical: 10 },
 });

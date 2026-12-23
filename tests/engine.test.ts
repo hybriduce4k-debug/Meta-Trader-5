@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   cancelOrder, closePosition, initialAccount, makeTick, modifyPosition, nextTick, openMarket,
-  placePending, processTick, seedCandles, updateCandles, CANDLE_COUNT, type Result,
+  placePending, processTick, seedCandles, setStartingBalance, updateCandles, CANDLE_COUNT, type Result,
 } from '../src/store/engine';
 import type { AccountState, Quotes, SymbolName } from '../src/types';
-import { formatMoney, splitPrice } from '../src/utils/format';
+import { formatMoney, parseStartingBalance, splitPrice } from '../src/utils/format';
 import { shouldRestoreTradexBalance } from '../src/store/demoBalanceSync';
 import {
   createDemoBotOrder,
@@ -32,6 +32,37 @@ test('TradeX balance sync keeps the newer persisted balance', () => {
   assert.equal(shouldRestoreTradexBalance(200, 100, true), false);
   assert.equal(shouldRestoreTradexBalance(0, undefined, true), true);
   assert.equal(shouldRestoreTradexBalance(0, 100, false), false);
+});
+
+test('starting balance input validates USD amounts to cents', () => {
+  assert.equal(parseStartingBalance('2500.75'), 2500.75);
+  assert.equal(parseStartingBalance('2500,75'), 2500.75);
+  assert.equal(parseStartingBalance('.50'), undefined);
+  assert.equal(parseStartingBalance('1.234'), undefined);
+  assert.equal(parseStartingBalance('1e3'), undefined);
+  assert.equal(parseStartingBalance('1000000001'), undefined);
+});
+
+test('setting a starting balance clears open activity and preserves closed history', () => {
+  const quotes = market();
+  const firstPosition = ok(openMarket(initialAccount(0), quotes, { symbol: 'EURUSD', side: 'buy', lots: 0.1 }, 1));
+  const closed = ok(closePosition(firstPosition, quotes, firstPosition.positions[0].id, 2));
+  const withPosition = ok(openMarket(closed, quotes, { symbol: 'EURUSD', side: 'buy', lots: 0.1 }, 3));
+  const withOrder = ok(placePending(
+    withPosition,
+    quotes,
+    { symbol: 'EURUSD', type: 'buy_limit', price: 1.15, lots: 0.1 },
+    4,
+  ));
+  const updated = ok(setStartingBalance(withOrder, 2500.75, 5));
+
+  assert.equal(updated.balance, 2500.75);
+  assert.deepEqual(updated.positions, []);
+  assert.deepEqual(updated.orders, []);
+  assert.deepEqual(updated.history, closed.history);
+  assert.match(updated.journal[0].text, /2 500\.75/);
+  assert.equal(setStartingBalance(withOrder, 0.5, 6).ok, false);
+  assert.equal(setStartingBalance(withOrder, 1_000_000_001, 6).ok, false);
 });
 
 test('P&L and margin', () => {

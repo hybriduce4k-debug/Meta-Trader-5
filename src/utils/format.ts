@@ -1,3 +1,5 @@
+import { MAX_STARTING_BALANCE, MIN_STARTING_BALANCE } from './instruments';
+
 const pad = (n: number) => String(n).padStart(2, '0');
 
 export const formatTime = (t: number) => {
@@ -43,4 +45,12 @@ export function splitPrice(price: number, digits: number) {
 export function parseNumber(text: string) {
   const n = Number(text.replace(',', '.').trim());
   return text.trim() !== '' && Number.isFinite(n) && n > 0 ? n : undefined;
+}
+
+export function parseStartingBalance(text: string) {
+  const normalized = text.trim().replace(',', '.');
+  if (!/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(normalized)) return undefined;
+  const amount = Number(normalized);
+  if (amount < MIN_STARTING_BALANCE || amount > MAX_STARTING_BALANCE) return undefined;
+  return Math.round(amount * 100) / 100;
 }

@@ -3,7 +3,10 @@ import type {
   AccountState, Candle, CloseReason, JournalEntry, Order, OrderType, PendingType,
   Position, Quotes, Side, SymbolName, SymbolTick,
 } from '../types';
-import { INITIAL_DEPOSIT, INSTRUMENTS, ACCOUNT, TIMEFRAMES } from '../utils/instruments';
+import {
+  INITIAL_DEPOSIT, INSTRUMENTS, ACCOUNT, TIMEFRAMES,
+  MAX_STARTING_BALANCE, MIN_STARTING_BALANCE,
+} from '../utils/instruments';
 import { accountSummary, closingPrice, marginFor, profitAt, point, round } from '../utils/math';
 import { formatMoney } from '../utils/format';
 
@@ -109,6 +112,19 @@ export function initialAccount(now: number): AccountState {
 
 export type Result = { ok: true; state: AccountState } | { ok: false; error: string };
 const fail = (error: string): Result => ({ ok: false, error });
+
+export function setStartingBalance(state: AccountState, amount: number, now: number): Result {
+  if (!Number.isFinite(amount) || amount < MIN_STARTING_BALANCE || amount > MAX_STARTING_BALANCE) {
+    return fail(`Starting balance must be between $${formatMoney(MIN_STARTING_BALANCE)} and $${formatMoney(MAX_STARTING_BALANCE)}`);
+  }
+  const balance = round(amount, 2);
+  const updated = { ...state, balance, positions: [], orders: [] };
+  return {
+    ok: true,
+    state: log(updated, now, 'System',
+      `Shared starting balance set to $${formatMoney(balance)}; open positions and pending orders cleared`),
+  };
+}
 
 function checkLots(lots: number): string | null {
   if (!Number.isFinite(lots) || lots < 0.01 || lots > 100) return 'Volume must be between 0.01 and 100 lots';

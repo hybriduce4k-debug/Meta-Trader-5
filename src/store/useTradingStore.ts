@@ -40,6 +40,7 @@ interface Actions {
   setDemoBotDurationSeconds: (seconds: number) => void;
   setDemoBotRiskState: (day: string, startBalance: number, stopped: boolean) => void;
   settleDemoBotPosition: (id: number) => string | null;
+  setStartingBalance: (balance: number) => string | null;
   restoreBalanceFromTradex: (balance: number, updatedAt: number) => void;
   setTradexLogin: (login: string) => void;
   toggleSymbol: (s: SymbolName) => void;
@@ -127,6 +128,21 @@ export const useTradingStore = create<TradingStore>()(
             ...result.state,
             balanceUpdatedAt: result.state.balance !== state.balance ? Date.now() : state.balanceUpdatedAt,
             demoBotTradesCompleted: state.demoBotTradesCompleted + 1,
+          });
+          return null;
+        },
+        setStartingBalance: (amount) => {
+          const now = Date.now();
+          const result = engine.setStartingBalance(get(), amount, now);
+          if (!result.ok) return result.error;
+          const current = get();
+          set({
+            ...result.state,
+            balanceUpdatedAt: Math.max(now, current.balanceUpdatedAt + 1),
+            demoBotEnabled: false,
+            demoBotRiskDay: '',
+            demoBotDayStartBalance: result.state.balance,
+            demoBotStoppedToday: false,
           });
           return null;
         },
