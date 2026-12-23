@@ -1,10 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
 import { Text, TextInput } from '../components/AppText';
 import { CandlestickChart, type ChartDrawing, type ChartDrawingPoint, type ChartDrawingTool } from '../components/CandlestickChart';
-import { openOrder } from '../components/OrderActionSheet';
-import { IconButton, Screen, Sheet, SheetItem } from '../components/ui';
+import { Screen, Sheet, SheetItem } from '../components/ui';
 import { useMarketStore } from '../store/useMarketStore';
 import { useTradingStore } from '../store/useTradingStore';
 import { useUiStore } from '../store/useUiStore';
@@ -17,7 +17,7 @@ const TILE_SYMBOLS: SymbolName[] = ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD'];
 
 export function ChartsScreen() {
   const c = useColors();
-  const { chartSymbol: symbol, timeframe, setTimeframe, setChartSymbol, setDrawer } = useUiStore();
+  const { chartSymbol: symbol, timeframe, setTimeframe, setChartSymbol } = useUiStore();
   const showToast = useUiStore((s) => s.showToast);
   const candles = useMarketStore((s) => s.candles[symbol][timeframe]);
   const allCandles = useMarketStore((s) => s.candles);
@@ -88,65 +88,85 @@ export function ChartsScreen() {
 
   return (
     <Screen>
-      <View style={[styles.toolbar, { backgroundColor: c.bg2, borderColor: c.border }]}>
-        <IconButton icon="menu" label="Open menu" onPress={() => setDrawer(true)} />
-        <Pressable onPress={() => setPicking(true)} style={{ flex: 1 }} accessibilityLabel={`Change symbol, current ${symbol}`}>
-          <Text numberOfLines={1} style={{ color: c.text, fontWeight: '700', fontSize: 15 }}>{timeframe} <Ionicons name="chevron-down" size={14} /></Text>
+      <View style={[styles.toolbar, { backgroundColor: c.bg, borderColor: c.border }]}>
+        <Pressable onPress={() => setPicking(true)} style={styles.timeframeButton} accessibilityLabel={`Change symbol, current ${symbol}`}>
+          <Text numberOfLines={1} style={{ color: c.text, fontWeight: '700', fontSize: 15 }}>{timeframe}</Text>
         </Pressable>
-        <IconButton
-          icon="locate-outline"
-          label="Crosshair"
-          color={crosshair ? c.accent : c.text}
-          onPress={() => {
-            const enabled = !crosshair;
-            setCrosshair(enabled);
-            if (enabled) {
-              setDrawingTool(null);
-              setTrendStart(null);
-            }
-          }}
-        />
-        <Pressable onPress={() => setIndicatorPicker(true)} style={{ paddingHorizontal: 12 }} accessibilityLabel="Indicators">
-          <Text style={{ fontSize: 22, fontStyle: 'italic', fontWeight: '700', color: indicators.sma20 || indicators.ema50 ? c.accent : c.text }}>f</Text>
-        </Pressable>
-        <IconButton
-          icon="shapes-outline"
-          label="Chart drawing tools"
-          color={drawingTool ? c.accent : c.text}
-          onPress={() => setToolsOpen(true)}
-        />
-        <Pressable
-          onPress={() => setOneClickPanelVisible((visible) => !visible)}
-          accessibilityRole="button"
-          accessibilityLabel={oneClickPanelVisible ? 'Hide one-click trading panel' : 'Show one-click trading panel'}
-          accessibilityState={{ selected: oneClickPanelVisible }}
-          style={styles.toolbarGlyphButton}
-        >
-          <View style={styles.oneClickGlyph}>
-            <View style={[styles.oneClickCircle, styles.oneClickCircleLeft, { borderColor: c.accent }]} />
-            <View style={[styles.oneClickCircle, styles.oneClickCircleRight, { borderColor: c.down }]} />
-          </View>
-        </Pressable>
-        <Pressable
-          onPress={() => {
-            if (!tileMode) {
-              setCrosshair(false);
-              setDrawingTool(null);
-              setTrendStart(null);
-            }
-            setTileMode((enabled) => !enabled);
-          }}
-          accessibilityRole="button"
-          accessibilityLabel={tileMode ? 'Show single chart' : 'Tile charts'}
-          accessibilityState={{ selected: tileMode }}
-          style={styles.toolbarGlyphButton}
-        >
-          <View style={styles.tileGlyph}>
-            <View style={[styles.tileBack, { borderColor: c.accent, backgroundColor: c.bg }]} />
-            <View style={[styles.tileFront, { borderColor: c.down, backgroundColor: c.bg }]} />
-          </View>
-        </Pressable>
-        <IconButton icon="add" label="New order" onPress={() => openOrder(symbol)} />
+        <View style={styles.toolbarSpacer} />
+        <View style={styles.primaryTools}>
+          <Pressable
+            onPress={() => {
+              const enabled = !crosshair;
+              setCrosshair(enabled);
+              if (enabled) {
+                setDrawingTool(null);
+                setTrendStart(null);
+              }
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Crosshair"
+            accessibilityState={{ selected: crosshair }}
+            style={styles.toolbarButton}
+          >
+            <Svg width={24} height={24} viewBox="0 0 24 24">
+              <Line x1="12" y1="2" x2="12" y2="8.5" stroke={crosshair ? c.accent : c.text} strokeWidth={1.6} strokeLinecap="round" />
+              <Line x1="12" y1="15.5" x2="12" y2="22" stroke={crosshair ? c.accent : c.text} strokeWidth={1.6} strokeLinecap="round" />
+              <Line x1="2" y1="12" x2="8.5" y2="12" stroke={crosshair ? c.accent : c.text} strokeWidth={1.6} strokeLinecap="round" />
+              <Line x1="15.5" y1="12" x2="22" y2="12" stroke={crosshair ? c.accent : c.text} strokeWidth={1.6} strokeLinecap="round" />
+            </Svg>
+          </Pressable>
+          <Pressable onPress={() => setIndicatorPicker(true)} style={styles.toolbarButton} accessibilityRole="button" accessibilityLabel="Indicators">
+            <Text style={{ color: indicators.sma20 || indicators.ema50 ? c.accent : c.text, fontFamily: 'serif', fontSize: 24, fontStyle: 'italic', lineHeight: 28 }}>f</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => setToolsOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Chart drawing tools"
+            accessibilityState={{ selected: drawingTool !== null }}
+            style={styles.toolbarButton}
+          >
+            <Svg width={24} height={24} viewBox="0 0 24 24">
+              <Rect x="2.5" y="10" width="7" height="9" rx="0.5" fill="none" stroke={drawingTool ? c.accent : c.text} strokeWidth={1.6} />
+              <Circle cx="15.5" cy="6.5" r="4" fill="none" stroke={drawingTool ? c.accent : c.text} strokeWidth={1.6} />
+              <Path d="M12.5 21 17 12.5 21.5 21Z" fill="none" stroke={drawingTool ? c.accent : c.text} strokeWidth={1.6} strokeLinejoin="round" />
+            </Svg>
+          </Pressable>
+        </View>
+        <View style={styles.toolbarGap} />
+        <View style={styles.secondaryTools}>
+          <Pressable
+            onPress={() => setOneClickPanelVisible((visible) => !visible)}
+            accessibilityRole="button"
+            accessibilityLabel={oneClickPanelVisible ? 'Hide one-click trading panel' : 'Show one-click trading panel'}
+            accessibilityState={{ selected: oneClickPanelVisible }}
+            style={styles.toolbarButton}
+          >
+            <Svg width={24} height={20} viewBox="0 0 24 20">
+              <Circle cx="9" cy="10" r="7" fill="none" stroke={c.down} strokeWidth={3} />
+              <Circle cx="15" cy="10" r="7" fill="none" stroke={c.accent} strokeWidth={3} />
+            </Svg>
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              if (!tileMode) {
+                setCrosshair(false);
+                setDrawingTool(null);
+                setTrendStart(null);
+              }
+              setTileMode((enabled) => !enabled);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={tileMode ? 'Show single chart' : 'Tile charts'}
+            accessibilityState={{ selected: tileMode }}
+            style={styles.toolbarButton}
+          >
+            <Svg width={24} height={20} viewBox="0 0 24 20">
+              <Rect x="2" y="2.5" width="14" height="14" rx="2" fill={c.down} />
+              <Rect x="7" y="2.5" width="15" height="14" rx="2" fill={c.accent} />
+              <Rect x="10" y="7" width="8" height="5" rx="1" fill={c.bg} />
+            </Svg>
+          </Pressable>
+        </View>
       </View>
       {oneClickPanelVisible && (
         <View style={[styles.quickTrade, { borderColor: c.border, backgroundColor: c.bg }]}>
@@ -290,16 +310,14 @@ export function ChartsScreen() {
 
 const styles = StyleSheet.create({
   toolbar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, minHeight: 54, borderBottomWidth: StyleSheet.hairlineWidth },
+  timeframeButton: { width: 40, height: 44, justifyContent: 'center' },
+  toolbarSpacer: { flex: 2 },
+  toolbarGap: { flex: 1 },
+  primaryTools: { flexDirection: 'row', alignItems: 'center' },
+  secondaryTools: { flexDirection: 'row', alignItems: 'center' },
+  toolbarButton: { width: 48, height: 44, alignItems: 'center', justifyContent: 'center' },
   frames: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth },
   frame: { flex: 1, alignItems: 'center', paddingVertical: 8, borderBottomWidth: 2, borderBottomColor: 'transparent' },
-  toolbarGlyphButton: { width: 40, height: 40, padding: 8, alignItems: 'center', justifyContent: 'center' },
-  oneClickGlyph: { width: 23, height: 18, position: 'relative' },
-  oneClickCircle: { position: 'absolute', top: 2, width: 14, height: 14, borderRadius: 7, borderWidth: 3 },
-  oneClickCircleLeft: { left: 1 },
-  oneClickCircleRight: { right: 1 },
-  tileGlyph: { width: 22, height: 18, position: 'relative' },
-  tileBack: { position: 'absolute', right: 1, bottom: 1, width: 16, height: 13, borderWidth: 2, borderRadius: 2 },
-  tileFront: { position: 'absolute', left: 1, top: 1, width: 13, height: 10, borderWidth: 2, borderRadius: 2 },
   quickTrade: { flexDirection: 'row', alignItems: 'stretch', borderBottomWidth: StyleSheet.hairlineWidth },
   quickAction: { flex: 3, justifyContent: 'space-between', alignItems: 'stretch', minHeight: 52, paddingHorizontal: 7, paddingVertical: 3 },
   quickLabel: { fontSize: 10, fontWeight: '600' },
