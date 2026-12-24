@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import Constants from 'expo-constants';
 import { accountSummary } from '../utils/math';
 import { shouldRestoreTradexBalance } from './demoBalanceSync';
@@ -140,10 +140,16 @@ export function useTradexBridge(ready: boolean) {
       window.addEventListener('focus', syncOnFocus);
       document.addEventListener('visibilitychange', syncWhenVisible);
     }
+    const appStateSubscription = Platform.OS === 'web'
+      ? null
+      : AppState.addEventListener('change', (state) => {
+        if (state === 'active') void sync();
+      });
     return () => {
       active = false;
       clearInterval(timer);
       unsubscribeTrading();
+      appStateSubscription?.remove();
       if (Platform.OS === 'web' && typeof window !== 'undefined') {
         window.removeEventListener('focus', syncOnFocus);
         document.removeEventListener('visibilitychange', syncWhenVisible);
