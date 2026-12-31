@@ -36,6 +36,7 @@ export function AccountHeader() {
     ['Margin:', formatMoney(margin)],
     ['Free Margin:', formatMoney(freeMargin)],
     ['Margin Level (%):', level === null ? '—' : formatMoney(level)],
+    ['Leverage:', '1:500'],
   ];
   return (
     <View style={{ backgroundColor: background, paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: 1, borderColor: c.border }}>

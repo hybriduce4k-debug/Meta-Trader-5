@@ -8,7 +8,7 @@ import { useTradingStore } from '../store/useTradingStore';
 import { useUiStore } from '../store/useUiStore';
 import { tabular, useColors } from '../theme';
 import { formatDateTime, formatMoney, parseStartingBalance } from '../utils/format';
-import { INITIAL_DEPOSIT, MAX_STARTING_BALANCE, MIN_STARTING_BALANCE } from '../utils/instruments';
+import { MAX_STARTING_BALANCE, MIN_STARTING_BALANCE } from '../utils/instruments';
 
 const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
@@ -69,6 +69,7 @@ export function SettingsScreen() {
   const setDemoBotEnabled = useTradingStore((s) => s.setDemoBotEnabled);
   const reset = useTradingStore((s) => s.resetAccount);
   const balance = useTradingStore((s) => s.balance);
+  const startingBalance = useTradingStore((s) => s.demoStartingBalance);
   const setStartingBalance = useTradingStore((s) => s.setStartingBalance);
   const feedStatus = useMarketStore((s) => s.feedStatus);
   const feedError = useMarketStore((s) => s.feedError);
@@ -150,10 +151,11 @@ export function SettingsScreen() {
       <View style={styles.row}>
         <Text style={{ color: c.text, fontWeight: '700' }}>Shared demo balance</Text>
         <Text style={{ color: c.muted }}>Current: ${formatMoney(balance)} USD</Text>
+        <Text style={{ color: c.muted }}>Starting deposit: ${formatMoney(startingBalance)} USD</Text>
         <Text style={{ color: c.muted }}>The connected Deriv demo account mirrors this balance.</Text>
       </View>
       <Button label="Set Starting Balance" onPress={openBalanceForm} />
-      <Button label={`Reset Demo Account ($${formatMoney(INITIAL_DEPOSIT)})`} color={c.down} onPress={() => setConfirming(true)} />
+      <Button label={`Reset Demo Account ($${formatMoney(startingBalance)})`} color={c.down} onPress={() => setConfirming(true)} />
       <Sheet visible={confirming} onClose={() => setConfirming(false)} title="Reset the demo account?">
         <SheetItem label="Reset: erase positions, orders, history and logs" color={c.down} onPress={() => { reset(); setConfirming(false); }} />
         <SheetItem label="Cancel" onPress={() => setConfirming(false)} />
@@ -161,7 +163,7 @@ export function SettingsScreen() {
       <Sheet visible={settingBalance} onClose={() => setSettingBalance(false)} title="Set shared starting balance">
         <View style={styles.balanceForm}>
           <Text style={{ color: c.muted }}>
-            Sets the exact simulated balance in MT5 and Deriv when the bridge is connected. Open positions and pending orders will be cleared, closed history will be kept, and the auto bot will stop.
+            Sets the current and reset deposit for this simulated account. Open positions and pending orders will be cleared, closed history will be kept, and the auto bot will stop.
           </Text>
           <Text style={{ color: c.text, fontWeight: '700', marginTop: 12 }}>Starting balance (USD)</Text>
           <TextInput

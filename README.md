@@ -92,15 +92,28 @@ it is not a multi-user account service and does not connect to live brokers or r
 The auto bot is off by default. Start or stop it from Settings or the separate bot
 dashboard; both controls share the local bridge's state. Its shared configuration includes
 symbol, lot size, maximum positions, direction, and timed exit duration. Defaults are
-0.01 lots on XAUUSD, one position, auto direction, and a 30-second duration. With
-simulated prices, each completed bot trade settles for a
-simulated $0.25 profit (about $0.50 per minute while continuously running) and
-open bot P/L is floored at zero. With MT5 live prices, new bot positions use the
-live quote and close at the current quote after their duration, so virtual P/L
-can be positive or negative. Neither mode sends real orders. The bot pauses new
-entries if marked-to-market equity falls 1% below that day's starting balance,
-but lets an open position settle. Synthetic results appear in Trade history;
-previously recorded results are unchanged.
+0.01 lots on XAUUSD, one position, auto direction, and a 30-second duration.
+Synthetic-market bot trades settle at randomized outcomes from -$0.25 to +$0.25;
+both floating and closed P/L use the same contract-size and currency-conversion
+math as other simulated positions. With MT5 live prices, bot positions close at
+the current quote after their duration, so virtual P/L follows the market.
+Neither mode sends real orders. The bot pauses new entries if marked-to-market
+equity falls 1% below that day's starting balance, but lets an open position
+settle. Synthetic results appear in Trade history; previously recorded results
+are unchanged.
+
+The simulator calculates Forex margin from lot size, contract size, account
+leverage (1:500 in this demo), and conversion of the base currency to USD.
+Non-USD quote currencies are converted using the applicable live/simulated
+currency quote; margin is revalued from current quotes. This is a simulator
+estimate, not the broker's exact margin: MT5 brokers can apply symbol-specific
+calculation modes, leverage, margin rates, account currency, and other rules.
+MT5 provides `OrderCalcMargin` and `OrderCalcProfit` for estimates using the
+connected account and symbol configuration. This app reads quotes only and
+continues to simulate all orders and account math. See the [MT5
+`OrderCalcMargin`](https://www.mql5.com/en/docs/trading/ordercalcmargin) and
+[`OrderCalcProfit`](https://www.mql5.com/en/docs/trading/ordercalcprofit)
+references.
 
 ## MT5-style chart controls
 
@@ -113,10 +126,11 @@ open it as the main chart. Horizontal, vertical, and trend lines can be added
 from the drawing tools menu. Mailbox remains available from the navigation
 drawer; the bottom tabs include Settings.
 
-The initial virtual deposit is $500. Existing PipLab balances are reset to $500
-once on upgrade; open positions, trade history, and the bot's cycle progress are
-preserved. When TradeX sync is connected, its linked Demo balance and simulated
-Real-tab display mirror PipLab's balance.
+The initial virtual deposit is $500. Set Starting Balance in Settings changes
+the current account balance and the amount used by future demo resets. The
+deposit shown in History follows that configured starting balance. When TradeX
+sync is connected, its linked Demo balance and simulated Real-tab display mirror
+PipLab's balance.
 
 To choose a different shared starting amount, open **Settings → Set Starting
 Balance** in PipLab. This sets an exact USD amount from $1 to $1,000,000,000

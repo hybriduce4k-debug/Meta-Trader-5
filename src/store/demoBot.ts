@@ -1,5 +1,5 @@
 import type { OrderRequest } from './engine';
-import type { HistoryDeal, Side, SymbolName } from '../types';
+import type { HistoryDeal, Quotes, Side, SymbolName } from '../types';
 import { round } from '../utils/math';
 import { INSTRUMENTS } from '../utils/instruments';
 
@@ -10,7 +10,7 @@ export const DEMO_BOT_CONFIG = {
   signalThreshold: 0.15,
   maxOpenPositions: 1,
   entryIntervalMs: 30_000,
-  syntheticWinProfitUsd: 0.25,
+  syntheticResultLimitUsd: 0.25,
   dailyLossLimitPercent: 0.01,
   defaultDurationSeconds: 30,
 } as const;
@@ -87,14 +87,42 @@ export function createDemoBotOrder(
 export function getDemoBotSettlementPrice(
   side: Side,
   openPrice: number,
+  profitUsd: number,
   symbol: SymbolName = DEMO_BOT_CONFIG.symbol,
   lots: number = DEMO_BOT_CONFIG.lots,
+  quotes?: Quotes,
 ): number {
   const direction = side === 'buy' ? 1 : -1;
   const instrument = INSTRUMENTS[symbol];
-  const distance = DEMO_BOT_CONFIG.syntheticWinProfitUsd / (lots * instrument.contractSize);
-  return round(
-    openPrice + direction * distance,
-    instrument.digits,
-  );
+  const contractValue = lots * instrument.contractSize;
+  if (!(contractValue > 0) || !Number.isFinite(profitUsd)) {
+    throw new Error('Invalid simulated demo bot settlement inputs.');
+  }
+  if (instrument.quote === 'JPY') {
+    const denominator = direction * contractValue - profitUsd;
+    if (denominator === 0) throw new Error('The requested demo bot result cannot be represented.');
+    const spread = quotes ? quotes[symbol].ask - quotes[symbol].bid : 0;
+    const conversionOffset = side === 'buy' && profitUsd > 0 ? spread
+      : side === 'sell' && profitUsd < 0 ? -spread
+        : 0;
+    return round(
+      (direction * openPrice * contractValue + profitUsd * conversionOffset) / denominator,
+      instrument.digits,
+    );
+  }
+  const quoteConversion = instrument.quote === 'EUR'
+    ? (profitUsd >= 0
+      ? quotes?.EURUSD.bid ?? INSTRUMENTS.EURUSD.startPrice
+      : quotes?.EURUSD.ask ?? INSTRUMENTS.EURUSD.startPrice)
+    : 1;
+  const priceChange = profitUsd / (quoteConversion * contractValue);
+  return round(openPrice + direction * priceChange, instrument.digits);
+}
+
+export function getDemoBotSettlementProfitUsd(random: () => number = Math.random): number {
+  const sample = Math.max(0, Math.min(1 - Number.EPSILON, random()));
+  const maxCents = Math.round(DEMO_BOT_CONFIG.syntheticResultLimitUsd * 100);
+  const outcome = Math.floor(sample * maxCents * 2);
+  const cents = outcome < maxCents ? outcome - maxCents : outcome - maxCents + 1;
+  return cents / 100;
 }
