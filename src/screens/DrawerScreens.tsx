@@ -102,6 +102,7 @@ export function SettingsScreen() {
   return (
     <Screen>
       <TopBar title="Settings" onBack={goBack} />
+      <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
       <View style={[styles.row, styles.toggle, { borderColor: c.border }]}>
         <Text style={{ color: c.text, fontSize: 16 }}>Dark Mode</Text>
         <Switch value={dark} onValueChange={toggleDark} accessibilityLabel="Dark mode" />
@@ -154,13 +155,14 @@ export function SettingsScreen() {
         <Text style={{ color: c.muted }}>Starting deposit: ${formatMoney(startingBalance)} USD</Text>
         <Text style={{ color: c.muted }}>The connected Deriv demo account mirrors this balance.</Text>
       </View>
-      <Button label="Set Starting Balance" onPress={openBalanceForm} />
+      <Button label="Edit Demo Deposit" onPress={openBalanceForm} />
       <Button label={`Reset Demo Account ($${formatMoney(startingBalance)})`} color={c.down} onPress={() => setConfirming(true)} />
+      </ScrollView>
       <Sheet visible={confirming} onClose={() => setConfirming(false)} title="Reset the demo account?">
         <SheetItem label="Reset: erase positions, orders, history and logs" color={c.down} onPress={() => { reset(); setConfirming(false); }} />
         <SheetItem label="Cancel" onPress={() => setConfirming(false)} />
       </Sheet>
-      <Sheet visible={settingBalance} onClose={() => setSettingBalance(false)} title="Set shared starting balance">
+      <Sheet visible={settingBalance} onClose={() => setSettingBalance(false)} title="Edit demo deposit">
         <View style={styles.balanceForm}>
           <Text style={{ color: c.muted }}>
             Sets the current and reset deposit for this simulated account. Open positions and pending orders will be cleared, closed history will be kept, and the auto bot will stop.
@@ -177,7 +179,7 @@ export function SettingsScreen() {
             style={[styles.balanceInput, tabular, { color: c.text, borderColor: c.border }]}
           />
           {balanceError ? <Text style={{ color: c.down }}>{balanceError}</Text> : null}
-          <Button label="Set Balance for MT5 and Deriv" onPress={submitStartingBalance} />
+          <Button label="Save Demo Deposit" onPress={submitStartingBalance} />
         </View>
       </Sheet>
     </Screen>
