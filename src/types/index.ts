@@ -6,7 +6,7 @@ export type Timeframe = 'M1' | 'M5' | 'M15' | 'H1' | 'H4' | 'D1';
 export type Side = 'buy' | 'sell';
 export type PendingType = 'buy_limit' | 'sell_limit' | 'buy_stop' | 'sell_stop';
 export type OrderType = 'market' | PendingType;
-export type CloseReason = 'manual' | 'sl' | 'tp';
+export type CloseReason = 'manual' | 'sl' | 'tp' | 'bot';
 
 export interface Instrument {
   symbol: SymbolName;

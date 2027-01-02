@@ -10,7 +10,7 @@ import { useUiStore } from '../store/useUiStore';
 import { tabular, useColors } from '../theme';
 import type { SymbolName } from '../types';
 import { formatDateTime, formatMoney } from '../utils/format';
-import { INITIAL_DEPOSIT, INSTRUMENTS, SYMBOLS } from '../utils/instruments';
+import { INSTRUMENTS, SYMBOLS } from '../utils/instruments';
 
 const PERIODS = ['Today', 'Last Week', 'All'] as const;
 type Period = (typeof PERIODS)[number];
@@ -34,6 +34,7 @@ export function HistoryScreen() {
   const history = useTradingStore((s) => s.history);
   const mirroredHistory = useSharedTradesStore((s) => s.history);
   const balance = useTradingStore((s) => s.balance);
+  const startingBalance = useTradingStore((s) => s.demoStartingBalance);
   const setDrawer = useUiStore((s) => s.setDrawer);
   const [period, setPeriod] = useState<Period>('All');
   const [symbol, setSymbol] = useState<SymbolName | null>(null);
@@ -53,7 +54,7 @@ export function HistoryScreen() {
   const sum = (key: 'profit' | 'swap' | 'commission') => filteredDeals.reduce((total, deal) => total + deal[key], 0);
   const summary: [string, number][] = [
     ['Profit', sum('profit')],
-    ['Deposit', INITIAL_DEPOSIT],
+    ['Deposit', startingBalance],
     ['Swap', sum('swap')],
     ['Commission', sum('commission')],
     ['Balance', balance],
@@ -141,13 +142,13 @@ export function HistoryScreen() {
             : null;
           const sourceLabel = sourceApp ? `FROM ${sourceApp.toUpperCase()}` : '';
           const reasonLabel = [
-            deal.demoBot ? `SIM BOT ${deal.profit > 0 ? 'WIN' : 'LOSS'} · ${deal.reason.toUpperCase()}`
+            deal.demoBot ? `${deal.profit > 0 ? 'WIN' : 'LOSS'} · ${deal.reason === 'bot' ? 'TIMER' : deal.reason.toUpperCase()}`
               : deal.reason === 'manual' ? '' : deal.reason.toUpperCase(),
             sourceLabel,
           ].filter(Boolean).join(' · ');
           return (
             <View
-              accessibilityLabel={`${sourceSymbol} ${tradeType}${tradeSize}, closed ${formatDateTime(deal.closeTime)}, profit ${formatMoney(deal.profit)}${sourceApp ? `, from ${sourceApp}` : ''}${deal.demoBot ? `, synthetic demo bot ${deal.profit > 0 ? 'win' : 'loss'}` : deal.reason === 'manual' ? '' : `, ${deal.reason}`}`}
+              accessibilityLabel={`${sourceSymbol} ${tradeType}${tradeSize}, closed ${formatDateTime(deal.closeTime)}, profit ${formatMoney(deal.profit)}${sourceApp ? `, from ${sourceApp}` : ''}${deal.demoBot ? `, automated trade ${deal.profit > 0 ? 'win' : 'loss'}` : deal.reason === 'manual' ? '' : `, ${deal.reason}`}`}
               style={[styles.dealRow, { borderColor: c.border, backgroundColor: c.bg }]}
             >
               <View style={[styles.directionStripe, { backgroundColor: deal.profit < 0 ? '#EF4444' : '#16A34A' }]} />

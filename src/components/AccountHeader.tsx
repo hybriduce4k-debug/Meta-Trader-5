@@ -36,19 +36,20 @@ export function AccountHeader() {
     ['Margin:', formatMoney(margin)],
     ['Free Margin:', formatMoney(freeMargin)],
     ['Margin Level (%):', level === null ? '—' : formatMoney(level)],
+    ['Leverage:', '1:500'],
   ];
   return (
     <View style={{ backgroundColor: background, paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: 1, borderColor: c.border }}>
       <Text style={[tabular, { fontFamily: fontFamily.regular, textAlign: 'center', fontSize: 22, marginBottom: 4, color: profit < 0 ? c.down : profit > 0 ? c.up : c.muted }]}>
         {profit > 0 ? '+' : ''}{formatMoney(profit)} USD
       </Text>
-      <Text style={{ color: marketDataMode === 'mt5' && (feedStatus !== 'connected' || unsupportedActivity) ? c.down : c.muted, textAlign: 'center', fontSize: 11, fontWeight: '700', marginBottom: 4 }}>
-        {marketDataMode === 'mt5'
-          ? feedStatus !== 'connected' ? 'MT5 LIVE FEED UNAVAILABLE'
+      {marketDataMode === 'mt5' ? (
+        <Text style={{ color: feedStatus !== 'connected' || unsupportedActivity ? c.down : c.muted, textAlign: 'center', fontSize: 11, fontWeight: '700', marginBottom: 4 }}>
+          {feedStatus !== 'connected' ? 'MT5 LIVE FEED UNAVAILABLE'
             : unsupportedActivity ? 'MT5 HAS NO QUOTE FOR SOME OPEN TRADES'
-              : 'MT5 LIVE QUOTES · SIMULATED TRADES'
-          : 'SIMULATED MARKET · SIMULATED TRADES'}
-      </Text>
+              : 'MT5 LIVE QUOTES'}
+        </Text>
+      ) : null}
       {rows.map(([label, value]) => (
         <View key={label} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4 }}>
           <Text style={{ color: c.text, fontFamily: fontFamily.regular }}>{label}</Text>

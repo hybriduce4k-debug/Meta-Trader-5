@@ -2,12 +2,14 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type { AccountState, PendingType, Side, SymbolName } from '../types';
-import { INITIAL_DEPOSIT, SYMBOLS, upgradeWatchlist } from '../utils/instruments';
+import { INITIAL_DEPOSIT, INSTRUMENTS, SYMBOLS, upgradeWatchlist } from '../utils/instruments';
+import { round } from '../utils/math';
 import * as engine from './engine';
 import type { BotControl, BotDirection } from './botControl';
 import { DEFAULT_BOT_CONTROL } from './botControl';
 import {
   DEMO_BOT_CONFIG,
+  getDemoBotSettlementProfitUsd,
   getDemoBotSettlementPrice,
   normalizeDemoBotDuration,
 } from './demoBot';
@@ -16,6 +18,7 @@ import { useMarketStore } from './useMarketStore';
 export type MarketDataMode = 'simulated' | 'mt5';
 
 interface Settings {
+  demoStartingBalance: number;
   dark: boolean;
   advancedQuotes: boolean;
   marketDataMode: MarketDataMode;
@@ -90,6 +93,7 @@ export const useTradingStore = create<TradingStore>()(
       };
       return {
         ...engine.initialAccount(Date.now()),
+        demoStartingBalance: INITIAL_DEPOSIT,
         dark: false,
         advancedQuotes: true,
         marketDataMode: 'mt5',
@@ -120,7 +124,7 @@ export const useTradingStore = create<TradingStore>()(
         closePosition: (id) => {
           const position = get().positions.find((item) => item.id === id);
           if (position?.demoBot) {
-            return 'Synthetic bot positions settle automatically';
+            return 'Automated positions settle automatically';
           }
           if (position) {
             const error = liveQuoteError(position.symbol);
@@ -131,7 +135,7 @@ export const useTradingStore = create<TradingStore>()(
         modifyPosition: (id, sl, tp) => {
           const position = get().positions.find((item) => item.id === id);
           if (position?.demoBot) {
-            return 'Synthetic bot positions cannot be modified';
+            return 'Automated positions cannot be modified';
           }
           if (position) {
             const error = liveQuoteError(position.symbol);
@@ -182,15 +186,26 @@ export const useTradingStore = create<TradingStore>()(
         settleDemoBotPosition: (id) => {
           const state = get();
           const position = state.positions.find((item) => item.id === id && item.demoBot);
-          if (!position) return 'Auto bot position is no longer open';
-          if (position.demoBotMarketDriven) return 'This auto bot position must settle against its current market quote';
+          if (!position) return 'Automated position is no longer open';
+          if (position.demoBotMarketDriven) return 'This automated position must settle against its current market quote';
           const marketQuotes = quotes();
-          const closePrice = getDemoBotSettlementPrice(position.side, position.openPrice, position.symbol, position.lots);
+          const settledPrice = getDemoBotSettlementPrice(
+            position.side,
+            position.openPrice,
+            getDemoBotSettlementProfitUsd(),
+            position.symbol,
+            position.lots,
+            marketQuotes,
+          );
+          const currentQuote = marketQuotes[position.symbol];
+          const spread = currentQuote.ask - currentQuote.bid;
           const settlementQuotes = {
             ...marketQuotes,
-            [position.symbol]: { ...marketQuotes[position.symbol], bid: closePrice, ask: closePrice },
+            [position.symbol]: position.side === 'buy'
+              ? { ...currentQuote, bid: settledPrice, ask: round(settledPrice + spread, INSTRUMENTS[position.symbol].digits) }
+              : { ...currentQuote, bid: round(settledPrice - spread, INSTRUMENTS[position.symbol].digits), ask: settledPrice },
           };
-          const result = engine.closePosition(state, settlementQuotes, id, Date.now(), 'tp');
+          const result = engine.closePosition(state, settlementQuotes, id, Date.now(), 'bot');
           if (!result.ok) return result.error;
           set({
             ...result.state,
@@ -202,8 +217,8 @@ export const useTradingStore = create<TradingStore>()(
         settleDemoBotPositionAtMarket: (id) => {
           const state = get();
           const position = state.positions.find((item) => item.id === id && item.demoBot);
-          if (!position) return 'Auto bot position is no longer open';
-          if (!position.demoBotMarketDriven) return 'This auto bot position uses synthetic settlement';
+          if (!position) return 'Automated position is no longer open';
+          if (!position.demoBotMarketDriven) return 'This automated position uses synthetic settlement';
           const market = useMarketStore.getState();
           if (market.feedStatus !== 'connected') return 'MT5 live prices are not connected.';
           if (!market.availableSymbols.includes(position.symbol)) return `${position.symbol} is not available from the connected MT5 terminal.`;
@@ -223,6 +238,7 @@ export const useTradingStore = create<TradingStore>()(
           const current = get();
           set({
             ...result.state,
+            demoStartingBalance: result.state.balance,
             balanceUpdatedAt: Math.max(now, current.balanceUpdatedAt + 1),
             demoBotEnabled: false,
             demoBotRiskDay: '',
@@ -252,7 +268,7 @@ export const useTradingStore = create<TradingStore>()(
           set({ watchlist: list });
         },
         resetAccount: () => set({
-          ...engine.initialAccount(Date.now()),
+          ...engine.initialAccount(Date.now(), get().demoStartingBalance),
           balanceUpdatedAt: Date.now(),
           demoBotControlConnected: get().demoBotControlConnected,
           demoBotSymbol: DEFAULT_BOT_CONTROL.symbol,
@@ -264,7 +280,7 @@ export const useTradingStore = create<TradingStore>()(
           demoBotEnabled: false,
           demoBotTradesCompleted: 0,
           demoBotRiskDay: '',
-          demoBotDayStartBalance: INITIAL_DEPOSIT,
+          demoBotDayStartBalance: get().demoStartingBalance,
           demoBotStoppedToday: false,
         }),
       };
@@ -272,7 +288,7 @@ export const useTradingStore = create<TradingStore>()(
     {
       name: 'piplab-account-v1',
       storage: createJSONStorage(() => AsyncStorage),
-      version: 10,
+      version: 11,
       migrate: (persistedState, version) => {
         const persisted = persistedState as Partial<TradingStore>;
         const resetBalance = version < 7;
@@ -312,8 +328,22 @@ export const useTradingStore = create<TradingStore>()(
             : typeof persisted.balance === 'number' && Number.isFinite(persisted.balance)
               ? persisted.balance
               : INITIAL_DEPOSIT;
+        const demoStartingBalance = resetBalance
+          ? INITIAL_DEPOSIT
+          : typeof persisted.demoStartingBalance === 'number'
+            && Number.isFinite(persisted.demoStartingBalance)
+            && persisted.demoStartingBalance >= 1
+            && persisted.demoStartingBalance <= 1_000_000_000
+            ? persisted.demoStartingBalance
+            : typeof persisted.balance === 'number'
+              && Number.isFinite(persisted.balance)
+              && persisted.balance >= 1
+              && persisted.balance <= 1_000_000_000
+              ? persisted.balance
+              : INITIAL_DEPOSIT;
         const next = {
           ...persisted,
+          demoStartingBalance,
           ...(resetBalance ? { balance: INITIAL_DEPOSIT } : {}),
           balanceUpdatedAt,
           tradexLogin,

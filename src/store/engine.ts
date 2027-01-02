@@ -101,12 +101,12 @@ function notify(state: AccountState, time: number, title: string, body: string):
   return { ...state, nextId: state.nextId + 1, messages: [message, ...state.messages].slice(0, MESSAGE_LIMIT) };
 }
 
-export function initialAccount(now: number): AccountState {
+export function initialAccount(now: number, startingBalance = INITIAL_DEPOSIT): AccountState {
   let state: AccountState = {
-    balance: INITIAL_DEPOSIT, positions: [], orders: [], history: [], journal: [], messages: [], nextId: 1024,
+    balance: startingBalance, positions: [], orders: [], history: [], journal: [], messages: [], nextId: 1024,
   };
   state = notify(state, now, `Welcome to ${ACCOUNT.server}`,
-    `Your simulated account ${ACCOUNT.id} is ready with a virtual deposit of ${formatMoney(INITIAL_DEPOSIT)} USD. No real money is involved.`);
+    `Your simulated account ${ACCOUNT.id} is ready with a virtual deposit of ${formatMoney(startingBalance)} USD. No real money is involved.`);
   return log(state, now, 'System', `demo account ${ACCOUNT.id} created`);
 }
 
@@ -148,7 +148,7 @@ function addPosition(
 ): Result {
   const price = side === 'buy' ? quotes[symbol].ask : quotes[symbol].bid;
   const { freeMargin } = accountSummary(state.balance, state.positions, quotes);
-  if (marginFor(symbol, lots, price) > freeMargin) return fail('Not enough money');
+  if (marginFor(symbol, lots, price, quotes) > freeMargin) return fail('Not enough money');
   const position: Position = {
     id, symbol, side, lots, openPrice: price, openTime: now, sl, tp, swap: 0, commission: 0,
     ...(demoBot ? { demoBot: true, demoBotCloseAt, ...(demoBotMarketDriven ? { demoBotMarketDriven: true } : {}) } : {}),
@@ -177,7 +177,7 @@ export function openMarket(
   const error = checkLots(req.lots) ?? checkStops(req.side, req.side === 'buy' ? quote.bid : quote.ask, req.sl, req.tp);
   if (error) return fail(error);
   if (req.demoBot && (!Number.isFinite(req.demoBotCloseAt) || req.demoBotCloseAt! <= now)) {
-    return fail('Auto bot duration must be in the future');
+    return fail('Automated trade duration must be in the future');
   }
   const id = state.nextId;
   return addPosition(
@@ -218,10 +218,14 @@ export function closePosition(
     positions: state.positions.filter((p) => p.id !== id),
     history: [{ ...position, closePrice, closeTime: now, profit, reason }, ...state.history],
   };
-  const tag = reason === 'manual' ? 'position closed' : reason === 'sl' ? 'stop loss triggered' : 'take profit triggered';
+  const tag = reason === 'manual' ? 'position closed'
+    : reason === 'sl' ? 'stop loss triggered'
+      : reason === 'tp' ? 'take profit triggered'
+        : 'automated trade timed settlement';
   const text = `#${id} ${position.side} ${position.lots.toFixed(2)} ${position.symbol}, profit ${formatMoney(profit)} USD`;
   next = log(next, now, 'Trades', `${tag}: ${text}`);
-  return { ok: true, state: reason === 'manual' ? next : notify(next, now, `Order #${id} closed by ${reason === 'sl' ? 'S/L' : 'T/P'}`, text) };
+  const closeLabel = reason === 'sl' ? 'S/L' : reason === 'tp' ? 'T/P' : 'automated trade timer';
+  return { ok: true, state: reason === 'manual' ? next : notify(next, now, `Order #${id} closed by ${closeLabel}`, text) };
 }
 
 export function modifyPosition(

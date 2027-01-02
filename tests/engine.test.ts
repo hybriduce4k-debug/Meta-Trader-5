@@ -11,6 +11,7 @@ import {
   createDemoBotOrder,
   DEMO_BOT_CONFIG,
   getDemoBotSettlementPrice,
+  getDemoBotSettlementProfitUsd,
   getDemoBotSignal,
   isDemoBotDailyLossLimitReached,
   normalizeDemoBotDuration,
@@ -44,6 +45,7 @@ test('starting balance input validates USD amounts to cents', () => {
 });
 
 test('setting a starting balance clears open activity and preserves closed history', () => {
+  assert.equal(initialAccount(0, 2500.75).balance, 2500.75);
   const quotes = market();
   const firstPosition = ok(openMarket(initialAccount(0), quotes, { symbol: 'EURUSD', side: 'buy', lots: 0.1 }, 1));
   const closed = ok(closePosition(firstPosition, quotes, firstPosition.positions[0].id, 2));
@@ -69,9 +71,23 @@ test('P&L and margin', () => {
   near(profitAt('EURUSD', 'buy', 0.1, 1.16, 1.161), 10);
   near(profitAt('EURUSD', 'sell', 0.1, 1.16, 1.161), -10);
   near(profitAt('USDJPY', 'buy', 1, 155, 156), 100000 / 156);
+  const jpyQuotes = market({ USDJPY: 156 });
+  near(profitAt('USDJPY', 'buy', 1, 155, 156, jpyQuotes), 100000 / jpyQuotes.USDJPY.ask);
   near(profitAt('XAUUSD', 'buy', 0.1, 4200, 4210), 100);
   near(marginFor('EURUSD', 0.1, 1.16), 23.2);
   near(marginFor('USDJPY', 0.1, 155), 20);
+});
+
+test('margin is recalculated from current instrument quotes and currency conversion', () => {
+  const initialQuotes = market();
+  const opened = ok(openMarket(initialAccount(0), initialQuotes, { symbol: 'EURUSD', side: 'buy', lots: 0.1 }, 1));
+  const initialMargin = accountSummary(opened.balance, opened.positions, initialQuotes).margin;
+  const repricedQuotes = market({ EURUSD: 1.26 });
+  const repricedMargin = accountSummary(opened.balance, opened.positions, repricedQuotes).margin;
+  assert.ok(repricedMargin > initialMargin);
+
+  const euroQuotedMargin = marginFor('XAUEUR', 0.1, 3900, market({ EURUSD: 1.2 }));
+  near(euroQuotedMargin, (0.1 * 100 * 3900 / 500) * market({ EURUSD: 1.2 }).EURUSD.ask);
 });
 
 test('added metal and crypto symbols include EUR-to-USD conversion', () => {
@@ -99,7 +115,7 @@ test('market buy fills at ask, closes at bid, updates balance and history', () =
   assert.equal(s.history[0].profit, 10);
 });
 
-test('synthetic bot P/L stays floored while MT5-driven bot P/L follows market quotes', () => {
+test('all bot floating P/L follows the same market-price math as manual positions', () => {
   const quotes = market();
   const initial = initialAccount(0);
   const manual = ok(openMarket(initial, quotes, { symbol: 'XAUUSD', side: 'buy', lots: 0.01 }, 1));
@@ -111,7 +127,7 @@ test('synthetic bot P/L stays floored while MT5-driven bot P/L follows market qu
   }, 1));
   const fallingQuotes = market({ XAUUSD: quotes.XAUUSD.bid - 1 });
   assert.ok(floatingProfit(manual.positions[0], fallingQuotes) < 0);
-  assert.equal(floatingProfit(bot.positions[0], fallingQuotes), 0);
+  assert.equal(floatingProfit(bot.positions[0], fallingQuotes), floatingProfit(manual.positions[0], fallingQuotes));
   assert.ok(floatingProfit(liveBot.positions[0], fallingQuotes) < 0);
 });
 
@@ -120,14 +136,14 @@ test('bot orders use the shared symbol and lot configuration', () => {
 
   assert.equal(order.symbol, 'EURUSD');
   assert.equal(order.lots, 0.1);
-  assert.equal(getDemoBotSettlementPrice('buy', 1.1, 'EURUSD', 0.1), 1.10003);
+  assert.equal(getDemoBotSettlementPrice('buy', 1.1, 0.3, 'EURUSD', 0.1), 1.10003);
 });
 
-test('demo bot signals on sustained momentum and its closed trades update virtual balance', () => {
-  const maxProfitPerMinute = DEMO_BOT_CONFIG.syntheticWinProfitUsd
-    * 60 / DEMO_BOT_CONFIG.defaultDurationSeconds;
+test('demo bot signals and closes with small price-derived simulated wins or losses', () => {
   assert.equal(DEMO_BOT_CONFIG.maxOpenPositions, 1);
-  assert.ok(maxProfitPerMinute <= 0.5, `demo bot rate ${maxProfitPerMinute} exceeds $0.50/minute`);
+  assert.equal(getDemoBotSettlementProfitUsd(() => 0), -0.25);
+  assert.equal(getDemoBotSettlementProfitUsd(() => 0.5), 0.01);
+  assert.equal(getDemoBotSettlementProfitUsd(() => 0.99999), 0.25);
 
   const rising = [...Array(6).fill(4200), ...Array(6).fill(4200.2)];
   const falling = [...rising].reverse();
@@ -145,25 +161,38 @@ test('demo bot signals on sustained momentum and its closed trades update virtua
   assert.equal(request.tp, undefined);
   assert.equal(createDemoBotOrder('buy', 11, true).demoBotMarketDriven, true);
 
-  const opened = ok(openMarket(initialAccount(0), quotes, request, 1));
-  const closePrice = getDemoBotSettlementPrice('buy', opened.positions[0].openPrice);
-  const settlementQuotes = {
-    ...quotes,
-    XAUUSD: { ...quotes.XAUUSD, bid: closePrice, ask: closePrice },
-  };
-  const closed = ok(closePosition(opened, settlementQuotes, opened.positions[0].id, 12, 'tp'));
-  assert.equal(closed.history[0].demoBot, true);
-  assert.equal(closed.history[0].reason, 'tp');
-  assert.equal(closed.history[0].profit, DEMO_BOT_CONFIG.syntheticWinProfitUsd);
-  assert.equal(closed.balance, 500 + DEMO_BOT_CONFIG.syntheticWinProfitUsd);
+  const initial = initialAccount(0);
+  for (const [side, desiredProfit] of [['buy', 0.17], ['sell', -0.23]] as const) {
+    const position = ok(openMarket(initial, quotes, createDemoBotOrder(side, 11), 1)).positions[0];
+    const closePrice = getDemoBotSettlementPrice(side, position.openPrice, desiredProfit);
+    const quote = quotes.XAUUSD;
+    const spread = quote.ask - quote.bid;
+    const settlementQuotes = {
+      ...quotes,
+      XAUUSD: side === 'buy'
+        ? { ...quote, bid: closePrice, ask: closePrice + spread }
+        : { ...quote, bid: closePrice - spread, ask: closePrice },
+    };
+    const closed = ok(closePosition(
+      { ...initial, positions: [position] },
+      settlementQuotes,
+      position.id,
+      12,
+      'bot',
+    ));
+    assert.equal(closed.history[0].demoBot, true);
+    assert.equal(closed.history[0].reason, 'bot');
+    assert.equal(closed.history[0].profit, desiredProfit);
+    assert.equal(closed.balance, 500 + desiredProfit);
+  }
 });
 
-test('demo bot always settles profitably, bounds duration, and applies a 1% daily stop', () => {
+test('demo bot random results stay small, allow losses, and retain duration and daily stops', () => {
   assert.deepEqual(summarizeDemoBotHistory([
-    ...Array.from({ length: 4 }, () => ({ demoBot: true, profit: DEMO_BOT_CONFIG.syntheticWinProfitUsd })),
+    ...Array.from({ length: 4 }, () => ({ demoBot: true, profit: 0.12 })),
     { demoBot: true, profit: -1 },
     { demoBot: false, profit: 100 },
-  ]), { closed: 5, wins: 4, losses: 1, winRate: 80, profit: 0 });
+  ]), { closed: 5, wins: 4, losses: 1, winRate: 80, profit: -0.52 });
   assert.equal(summarizeDemoBotHistory([]).winRate, null);
   assert.equal(normalizeDemoBotDuration(1), 1);
   assert.equal(normalizeDemoBotDuration(20.6), 21);
@@ -177,16 +206,48 @@ test('demo bot always settles profitably, bounds duration, and applies a 1% dail
   for (const side of ['buy', 'sell'] as const) {
     const quotes = market();
     const opened = ok(openMarket(initialAccount(0), quotes, createDemoBotOrder(side, 11), 1));
-    const closePrice = getDemoBotSettlementPrice(side, opened.positions[0].openPrice);
+    const closePrice = getDemoBotSettlementPrice(side, opened.positions[0].openPrice, 0.2);
     const settlementQuotes = {
       ...quotes,
       XAUUSD: { ...quotes.XAUUSD, bid: closePrice, ask: closePrice },
     };
-    const closed = ok(closePosition(opened, settlementQuotes, opened.positions[0].id, 12, 'tp'));
+    const closed = ok(closePosition(opened, settlementQuotes, opened.positions[0].id, 12, 'bot'));
     assert.equal(closed.history[0].demoBot, true);
-    assert.equal(closed.history[0].reason, 'tp');
-    assert.equal(closed.history[0].profit, DEMO_BOT_CONFIG.syntheticWinProfitUsd);
-    assert.equal(closed.balance, 500 + DEMO_BOT_CONFIG.syntheticWinProfitUsd);
+    assert.equal(closed.history[0].reason, 'bot');
+    assert.equal(closed.history[0].profit, 0.2);
+    assert.equal(closed.balance, 500.2);
+  }
+});
+
+test('randomized USDJPY bot settlements include spread and convert back to USD', () => {
+  const quotes = market();
+  for (const [side, desiredProfit] of [['buy', 0.25], ['sell', -0.25]] as const) {
+    const position = ok(openMarket(
+      initialAccount(0),
+      quotes,
+      createDemoBotOrder(side, 11, false, 'USDJPY'),
+      1,
+    )).positions[0];
+    const closePrice = getDemoBotSettlementPrice(
+      side, position.openPrice, desiredProfit, 'USDJPY', position.lots, quotes,
+    );
+    const quote = quotes.USDJPY;
+    const spread = quote.ask - quote.bid;
+    const settlementQuotes = {
+      ...quotes,
+      USDJPY: side === 'buy'
+        ? { ...quote, bid: closePrice, ask: closePrice + spread }
+        : { ...quote, bid: closePrice - spread, ask: closePrice },
+    };
+    const actualProfit = profitAt(
+      'USDJPY',
+      side,
+      position.lots,
+      position.openPrice,
+      side === 'buy' ? settlementQuotes.USDJPY.bid : settlementQuotes.USDJPY.ask,
+      settlementQuotes,
+    );
+    assert.ok(Math.abs(actualProfit - desiredProfit) < 0.01, `${actualProfit} != ${desiredProfit}`);
   }
 });
 

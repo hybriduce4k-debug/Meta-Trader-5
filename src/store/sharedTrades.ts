@@ -127,7 +127,7 @@ function parseSharedHistoryDeal(value: unknown, sourceApp: TradeApp): MirroredHi
     || typeof value.closeTime !== 'number'
     || !Number.isSafeInteger(value.closeTime)
     || !isFiniteNumber(value.profit)
-    || (value.reason !== 'manual' && value.reason !== 'sl' && value.reason !== 'tp')) {
+    || (value.reason !== 'manual' && value.reason !== 'sl' && value.reason !== 'tp' && value.reason !== 'bot')) {
     throw new Error('Trade bridge returned an invalid closed trade.');
   }
   return {
@@ -151,7 +151,7 @@ export function createTradeSnapshot(
       ...position,
       markPrice: closingPrice(position, quotes),
       floatingProfit: floatingProfit(position, quotes),
-      margin: marginFor(position.symbol, position.lots, position.openPrice, quotes),
+      margin: marginFor(position.symbol, position.lots, quotes[position.symbol].ask, quotes),
     })),
     history: account.history.slice(0, MAX_SHARED_HISTORY),
   };

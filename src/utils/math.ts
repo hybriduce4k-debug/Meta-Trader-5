@@ -11,7 +11,12 @@ export function profitAt(
   const { contractSize, quote } = INSTRUMENTS[symbol];
   const diff = side === 'buy' ? closePrice - openPrice : openPrice - closePrice;
   const raw = diff * lots * contractSize;
-  if (quote === 'JPY') return raw / closePrice;
+  if (quote === 'JPY') {
+    const usdJpy = quotes
+      ? raw >= 0 ? quotes.USDJPY.ask : quotes.USDJPY.bid
+      : closePrice;
+    return raw / usdJpy;
+  }
   if (quote === 'EUR') {
     const eurUsd = quotes ? raw >= 0 ? quotes.EURUSD.bid : quotes.EURUSD.ask : INSTRUMENTS.EURUSD.startPrice;
     return raw * eurUsd;
@@ -24,11 +29,10 @@ export const closingPrice = (p: Pick<Position, 'symbol' | 'side'>, quotes: Quote
   p.side === 'buy' ? quotes[p.symbol].bid : quotes[p.symbol].ask;
 
 export const floatingProfit = (p: Position, quotes: Quotes) => {
-  const profit = profitAt(p.symbol, p.side, p.lots, p.openPrice, closingPrice(p, quotes), quotes);
-  return p.demoBot && !p.demoBotMarketDriven ? Math.max(0, profit) : profit;
+  return profitAt(p.symbol, p.side, p.lots, p.openPrice, closingPrice(p, quotes), quotes);
 };
 
-/** Required margin in USD. For USD-base pairs the contract is already in USD. */
+/** Required USD margin from current mark price, contract size, leverage, and conversion quotes. */
 export function marginFor(symbol: SymbolName, lots: number, price: number, quotes?: Quotes) {
   const { contractSize, base, quote } = INSTRUMENTS[symbol];
   const margin = (lots * contractSize * (base === 'USD' ? 1 : price)) / LEVERAGE;
@@ -39,7 +43,7 @@ export function marginFor(symbol: SymbolName, lots: number, price: number, quote
 
 export function accountSummary(balance: number, positions: Position[], quotes: Quotes) {
   const profit = positions.reduce((sum, p) => sum + floatingProfit(p, quotes) + p.swap + p.commission, 0);
-  const margin = positions.reduce((sum, p) => sum + marginFor(p.symbol, p.lots, p.openPrice, quotes), 0);
+  const margin = positions.reduce((sum, p) => sum + marginFor(p.symbol, p.lots, quotes[p.symbol].ask, quotes), 0);
   const equity = balance + profit;
   return {
     balance,

@@ -75,7 +75,7 @@ export function useMarketEngine() {
         && isDemoBotDailyLossLimitReached(account.demoBotDayStartBalance, equity)) {
         account.setDemoBotRiskState(today, account.demoBotDayStartBalance, true);
         stoppedForDay = true;
-        useUiStore.getState().showToast('Auto bot paused at the 1% daily loss limit');
+        useUiStore.getState().showToast('Auto trading paused at the 1% daily loss limit');
       }
 
       const botPositions = account.positions.filter((position) => position.demoBot);
@@ -85,7 +85,7 @@ export function useMarketEngine() {
           const error = position.demoBotMarketDriven
             ? current.settleDemoBotPositionAtMarket(position.id)
             : current.settleDemoBotPosition(position.id);
-          if (error) useUiStore.getState().showToast(`Auto bot could not settle: ${error}`);
+          if (error) useUiStore.getState().showToast(`Automated trade could not settle: ${error}`);
         }
       }
 
@@ -110,7 +110,7 @@ export function useMarketEngine() {
         symbol,
         current.demoBotLots,
       ));
-      if (error) useUiStore.getState().showToast(`Auto bot could not trade: ${error}`);
+      if (error) useUiStore.getState().showToast(`Automated trade could not open: ${error}`);
       else nextBotEntryAt = now + DEMO_BOT_CONFIG.entryIntervalMs;
     };
 
@@ -152,7 +152,7 @@ export function useMarketEngine() {
               if (!controlErrorShown) {
                 controlErrorShown = true;
                 console.warn('Could not sync PipLab bot controls to the local bridge.', error);
-                useUiStore.getState().showToast('Bot controls could not sync with the local bridge');
+                useUiStore.getState().showToast('Trading controls could not sync with the local bridge');
               }
             });
           });
@@ -162,7 +162,7 @@ export function useMarketEngine() {
         if (!controlErrorShown) {
           controlErrorShown = true;
           console.warn('Local bot control bridge is unavailable.', error);
-          useUiStore.getState().showToast('Local bot control bridge unavailable');
+          useUiStore.getState().showToast('Local trading control bridge unavailable');
         }
       }
     };

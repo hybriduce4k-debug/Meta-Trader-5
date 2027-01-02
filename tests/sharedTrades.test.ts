@@ -62,3 +62,12 @@ test('shared-trade parser rejects malformed snapshots instead of hiding corrupti
     /invalid position/,
   );
 });
+
+test('shared-trade parser accepts timed bot settlements in history', () => {
+  const otherApp = TRADE_SYNC_APP === 'piplab' ? 'deriv' : 'piplab';
+  const botSnapshot = snapshot();
+  botSnapshot.history[0].reason = 'bot';
+  const parsed = parseMirroredTrades({ [otherApp]: botSnapshot });
+
+  assert.equal(parsed.history[0].reason, 'bot');
+});

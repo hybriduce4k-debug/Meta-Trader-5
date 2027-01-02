@@ -8,7 +8,7 @@ import { useTradingStore } from '../store/useTradingStore';
 import { useUiStore } from '../store/useUiStore';
 import { tabular, useColors } from '../theme';
 import { formatDateTime, formatMoney, parseStartingBalance } from '../utils/format';
-import { INITIAL_DEPOSIT, MAX_STARTING_BALANCE, MIN_STARTING_BALANCE } from '../utils/instruments';
+import { MAX_STARTING_BALANCE, MIN_STARTING_BALANCE } from '../utils/instruments';
 
 const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
@@ -69,6 +69,7 @@ export function SettingsScreen() {
   const setDemoBotEnabled = useTradingStore((s) => s.setDemoBotEnabled);
   const reset = useTradingStore((s) => s.resetAccount);
   const balance = useTradingStore((s) => s.balance);
+  const startingBalance = useTradingStore((s) => s.demoStartingBalance);
   const setStartingBalance = useTradingStore((s) => s.setStartingBalance);
   const feedStatus = useMarketStore((s) => s.feedStatus);
   const feedError = useMarketStore((s) => s.feedError);
@@ -101,6 +102,7 @@ export function SettingsScreen() {
   return (
     <Screen>
       <TopBar title="Settings" onBack={goBack} />
+      <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
       <View style={[styles.row, styles.toggle, { borderColor: c.border }]}>
         <Text style={{ color: c.text, fontSize: 16 }}>Dark Mode</Text>
         <Switch value={dark} onValueChange={toggleDark} accessibilityLabel="Dark mode" />
@@ -130,9 +132,9 @@ export function SettingsScreen() {
         <Text style={{ color: c.muted }}>The local read-only bridge must run on this computer. Only symbols available from MT5 are shown in live mode.</Text>
       </View>
       <View style={styles.row}>
-        <Text style={{ color: c.text, fontWeight: '700' }}>Auto Bot</Text>
+        <Text style={{ color: c.text, fontWeight: '700' }}>Auto Trading</Text>
         <Text style={{ color: c.muted }}>
-          {demoBotEnabled ? 'Running — new simulated trades may open.' : 'Paused — open bot trades will settle.'}
+          {demoBotEnabled ? 'Running — new simulated trades may open.' : 'Paused — open automated trades will settle.'}
         </Text>
         <Text style={{ color: c.muted }}>
           Shared: {demoBotSymbol} · {demoBotLots.toFixed(2)} lots · up to {demoBotMaxPositions} positions
@@ -143,25 +145,27 @@ export function SettingsScreen() {
           onPress={() => {
             const enabled = !demoBotEnabled;
             setDemoBotEnabled(enabled);
-            showToast(enabled ? 'Auto bot started' : 'Auto bot stopped; open bot trades will settle');
+            showToast(enabled ? 'Auto trading started' : 'Auto trading stopped; open automated trades will settle');
           }}
         />
       </View>
       <View style={styles.row}>
         <Text style={{ color: c.text, fontWeight: '700' }}>Shared demo balance</Text>
         <Text style={{ color: c.muted }}>Current: ${formatMoney(balance)} USD</Text>
+        <Text style={{ color: c.muted }}>Starting deposit: ${formatMoney(startingBalance)} USD</Text>
         <Text style={{ color: c.muted }}>The connected Deriv demo account mirrors this balance.</Text>
       </View>
-      <Button label="Set Starting Balance" onPress={openBalanceForm} />
-      <Button label={`Reset Demo Account ($${formatMoney(INITIAL_DEPOSIT)})`} color={c.down} onPress={() => setConfirming(true)} />
+      <Button label="Edit Demo Deposit" onPress={openBalanceForm} />
+      <Button label={`Reset Demo Account ($${formatMoney(startingBalance)})`} color={c.down} onPress={() => setConfirming(true)} />
+      </ScrollView>
       <Sheet visible={confirming} onClose={() => setConfirming(false)} title="Reset the demo account?">
         <SheetItem label="Reset: erase positions, orders, history and logs" color={c.down} onPress={() => { reset(); setConfirming(false); }} />
         <SheetItem label="Cancel" onPress={() => setConfirming(false)} />
       </Sheet>
-      <Sheet visible={settingBalance} onClose={() => setSettingBalance(false)} title="Set shared starting balance">
+      <Sheet visible={settingBalance} onClose={() => setSettingBalance(false)} title="Edit demo deposit">
         <View style={styles.balanceForm}>
           <Text style={{ color: c.muted }}>
-            Sets the exact simulated balance in MT5 and Deriv when the bridge is connected. Open positions and pending orders will be cleared, closed history will be kept, and the auto bot will stop.
+            Sets the current and reset deposit for this simulated account. Open positions and pending orders will be cleared, closed history will be kept, and auto trading will stop.
           </Text>
           <Text style={{ color: c.text, fontWeight: '700', marginTop: 12 }}>Starting balance (USD)</Text>
           <TextInput
@@ -175,7 +179,7 @@ export function SettingsScreen() {
             style={[styles.balanceInput, tabular, { color: c.text, borderColor: c.border }]}
           />
           {balanceError ? <Text style={{ color: c.down }}>{balanceError}</Text> : null}
-          <Button label="Set Balance for MT5 and Deriv" onPress={submitStartingBalance} />
+          <Button label="Save Demo Deposit" onPress={submitStartingBalance} />
         </View>
       </Sheet>
     </Screen>
