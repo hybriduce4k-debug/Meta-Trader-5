@@ -177,7 +177,7 @@ export function openMarket(
   const error = checkLots(req.lots) ?? checkStops(req.side, req.side === 'buy' ? quote.bid : quote.ask, req.sl, req.tp);
   if (error) return fail(error);
   if (req.demoBot && (!Number.isFinite(req.demoBotCloseAt) || req.demoBotCloseAt! <= now)) {
-    return fail('Auto bot duration must be in the future');
+    return fail('Automated trade duration must be in the future');
   }
   const id = state.nextId;
   return addPosition(
@@ -221,10 +221,10 @@ export function closePosition(
   const tag = reason === 'manual' ? 'position closed'
     : reason === 'sl' ? 'stop loss triggered'
       : reason === 'tp' ? 'take profit triggered'
-        : 'demo bot timed settlement';
+        : 'automated trade timed settlement';
   const text = `#${id} ${position.side} ${position.lots.toFixed(2)} ${position.symbol}, profit ${formatMoney(profit)} USD`;
   next = log(next, now, 'Trades', `${tag}: ${text}`);
-  const closeLabel = reason === 'sl' ? 'S/L' : reason === 'tp' ? 'T/P' : 'demo bot timer';
+  const closeLabel = reason === 'sl' ? 'S/L' : reason === 'tp' ? 'T/P' : 'automated trade timer';
   return { ok: true, state: reason === 'manual' ? next : notify(next, now, `Order #${id} closed by ${closeLabel}`, text) };
 }
 

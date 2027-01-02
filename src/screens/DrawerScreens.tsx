@@ -132,9 +132,9 @@ export function SettingsScreen() {
         <Text style={{ color: c.muted }}>The local read-only bridge must run on this computer. Only symbols available from MT5 are shown in live mode.</Text>
       </View>
       <View style={styles.row}>
-        <Text style={{ color: c.text, fontWeight: '700' }}>Auto Bot</Text>
+        <Text style={{ color: c.text, fontWeight: '700' }}>Auto Trading</Text>
         <Text style={{ color: c.muted }}>
-          {demoBotEnabled ? 'Running — new simulated trades may open.' : 'Paused — open bot trades will settle.'}
+          {demoBotEnabled ? 'Running — new simulated trades may open.' : 'Paused — open automated trades will settle.'}
         </Text>
         <Text style={{ color: c.muted }}>
           Shared: {demoBotSymbol} · {demoBotLots.toFixed(2)} lots · up to {demoBotMaxPositions} positions
@@ -145,7 +145,7 @@ export function SettingsScreen() {
           onPress={() => {
             const enabled = !demoBotEnabled;
             setDemoBotEnabled(enabled);
-            showToast(enabled ? 'Auto bot started' : 'Auto bot stopped; open bot trades will settle');
+            showToast(enabled ? 'Auto trading started' : 'Auto trading stopped; open automated trades will settle');
           }}
         />
       </View>
@@ -165,7 +165,7 @@ export function SettingsScreen() {
       <Sheet visible={settingBalance} onClose={() => setSettingBalance(false)} title="Edit demo deposit">
         <View style={styles.balanceForm}>
           <Text style={{ color: c.muted }}>
-            Sets the current and reset deposit for this simulated account. Open positions and pending orders will be cleared, closed history will be kept, and the auto bot will stop.
+            Sets the current and reset deposit for this simulated account. Open positions and pending orders will be cleared, closed history will be kept, and auto trading will stop.
           </Text>
           <Text style={{ color: c.text, fontWeight: '700', marginTop: 12 }}>Starting balance (USD)</Text>
           <TextInput

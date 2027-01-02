@@ -104,7 +104,7 @@ export function TradeScreen() {
         {menu && (
           menu.demoBot ? (
             <Text style={{ color: c.muted, textAlign: 'center', padding: 16 }}>
-              Synthetic bot positions settle automatically after the selected duration.
+              Automated positions settle automatically after the selected duration.
             </Text>
           ) : (
             <>
@@ -215,7 +215,7 @@ function PositionRow({ position: p, expanded, onPress, onLongPress, onClose, onM
             </View>
           ))}
           {p.demoBot ? (
-            <Text style={{ color: c.muted, fontSize: 12, paddingTop: 6 }}>Synthetic bot position settles automatically.</Text>
+            <Text style={{ color: c.muted, fontSize: 12, paddingTop: 6 }}>Automated position settles automatically.</Text>
           ) : (
             <View style={styles.actions}>
               <Pressable onPress={onClose} accessibilityRole="button" style={[styles.action, { borderColor: c.down }]}>
@@ -285,7 +285,7 @@ function HistoryRow({ deal }: { deal: HistoryDeal | MirroredHistoryDeal }) {
       <View style={styles.line}>
         <Text style={[tabular, { color: c.muted, fontSize: 12 }]}>
           {deal.openPrice.toFixed(digits)} → {deal.closePrice.toFixed(digits)}
-          {deal.demoBot ? ' · Bot' : deal.reason === 'manual' ? '' : ` · ${deal.reason}`}
+          {deal.demoBot ? '' : deal.reason === 'manual' ? '' : ` · ${deal.reason}`}
         </Text>
         <Text style={[tabular, { color: c.muted, fontSize: 11 }]}>{formatDateTime(deal.closeTime)}</Text>
       </View>

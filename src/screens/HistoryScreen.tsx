@@ -142,13 +142,13 @@ export function HistoryScreen() {
             : null;
           const sourceLabel = sourceApp ? `FROM ${sourceApp.toUpperCase()}` : '';
           const reasonLabel = [
-            deal.demoBot ? `SIM BOT ${deal.profit > 0 ? 'WIN' : 'LOSS'} · ${deal.reason === 'bot' ? 'TIMER' : deal.reason.toUpperCase()}`
+            deal.demoBot ? `${deal.profit > 0 ? 'WIN' : 'LOSS'} · ${deal.reason === 'bot' ? 'TIMER' : deal.reason.toUpperCase()}`
               : deal.reason === 'manual' ? '' : deal.reason.toUpperCase(),
             sourceLabel,
           ].filter(Boolean).join(' · ');
           return (
             <View
-              accessibilityLabel={`${sourceSymbol} ${tradeType}${tradeSize}, closed ${formatDateTime(deal.closeTime)}, profit ${formatMoney(deal.profit)}${sourceApp ? `, from ${sourceApp}` : ''}${deal.demoBot ? `, demo bot ${deal.profit > 0 ? 'win' : 'loss'}` : deal.reason === 'manual' ? '' : `, ${deal.reason}`}`}
+              accessibilityLabel={`${sourceSymbol} ${tradeType}${tradeSize}, closed ${formatDateTime(deal.closeTime)}, profit ${formatMoney(deal.profit)}${sourceApp ? `, from ${sourceApp}` : ''}${deal.demoBot ? `, automated trade ${deal.profit > 0 ? 'win' : 'loss'}` : deal.reason === 'manual' ? '' : `, ${deal.reason}`}`}
               style={[styles.dealRow, { borderColor: c.border, backgroundColor: c.bg }]}
             >
               <View style={[styles.directionStripe, { backgroundColor: deal.profit < 0 ? '#EF4444' : '#16A34A' }]} />

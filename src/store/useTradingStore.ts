@@ -124,7 +124,7 @@ export const useTradingStore = create<TradingStore>()(
         closePosition: (id) => {
           const position = get().positions.find((item) => item.id === id);
           if (position?.demoBot) {
-            return 'Synthetic bot positions settle automatically';
+            return 'Automated positions settle automatically';
           }
           if (position) {
             const error = liveQuoteError(position.symbol);
@@ -135,7 +135,7 @@ export const useTradingStore = create<TradingStore>()(
         modifyPosition: (id, sl, tp) => {
           const position = get().positions.find((item) => item.id === id);
           if (position?.demoBot) {
-            return 'Synthetic bot positions cannot be modified';
+            return 'Automated positions cannot be modified';
           }
           if (position) {
             const error = liveQuoteError(position.symbol);
@@ -186,8 +186,8 @@ export const useTradingStore = create<TradingStore>()(
         settleDemoBotPosition: (id) => {
           const state = get();
           const position = state.positions.find((item) => item.id === id && item.demoBot);
-          if (!position) return 'Auto bot position is no longer open';
-          if (position.demoBotMarketDriven) return 'This auto bot position must settle against its current market quote';
+          if (!position) return 'Automated position is no longer open';
+          if (position.demoBotMarketDriven) return 'This automated position must settle against its current market quote';
           const marketQuotes = quotes();
           const settledPrice = getDemoBotSettlementPrice(
             position.side,
@@ -217,8 +217,8 @@ export const useTradingStore = create<TradingStore>()(
         settleDemoBotPositionAtMarket: (id) => {
           const state = get();
           const position = state.positions.find((item) => item.id === id && item.demoBot);
-          if (!position) return 'Auto bot position is no longer open';
-          if (!position.demoBotMarketDriven) return 'This auto bot position uses synthetic settlement';
+          if (!position) return 'Automated position is no longer open';
+          if (!position.demoBotMarketDriven) return 'This automated position uses synthetic settlement';
           const market = useMarketStore.getState();
           if (market.feedStatus !== 'connected') return 'MT5 live prices are not connected.';
           if (!market.availableSymbols.includes(position.symbol)) return `${position.symbol} is not available from the connected MT5 terminal.`;
